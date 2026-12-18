@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C9 Tactical Scouting — VALORANT Coach Intelligence</title>
+<meta name="description" content="Cloud9 x JetBrains Sky's The Limit 2026 — VALORANT tactical scouting tools for coaches.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="brand-mark">C9</span>
+    <span class="brand-txt"><b>Tactical Scouting</b><span>Cloud9 x JetBrains 2026</span></span>
+  </a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="index.html" class="active">Home</a>
+    <a href="utility/">Utility Engine</a>
+    <a href="operator/">Operator Profiler</a>
+    <a href="scout/">Scouting Report</a>
+  </nav>
+  <span class="status-pill" role="status"><span class="dot"></span>Data not linked</span>
+</header>
+
+<main class="wrap">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div>
+      <div class="eyebrow">// Sky's The Limit 2026 · Category 1 · VAL/GC</div>
+      <h1>Scout <span class="stroke">Smarter.</span><br>Draft <span class="red">Sharper.</span></h1>
+      <p class="lead">Pro-grade VALORANT intelligence from official GRID data — utility heatmaps,
+        Operator tendencies, and one-click opponent reports. Built for Cloud9 coaches, designed to be read at a glance.</p>
+      <div class="hero-stats">
+        <div class="stat"><b>03</b><span>Coaching engines</span></div>
+        <div class="stat"><b>100%</b><span>Local processing</span></div>
+      </div>
+    </div>
+    <div class="radarbox" aria-hidden="true">
+      <div class="radar"></div>
+      <span class="blip" style="left:34%;top:30%"></span>
+      <span class="blip" style="left:66%;top:58%;animation-delay:.7s"></span>
+      <span class="blip" style="left:52%;top:74%;animation-delay:1.3s"></span>
+      <span class="radar-label" style="bottom:-26px">Live tactical sweep · GRID telemetry</span>
+    </div>
+  </section>
+
+  <!-- STEPS -->
+  <div class="steps">
+    <div class="step" id="step1"><span class="num">01</span><div><b>Link your data</b><span>Point to your local GRID data folder</span> <span class="req">Required</span></div></div>
+    <div class="step" id="step2"><span class="num">02</span><div><b>Choose a tool</b><span>Utility · Operator · Full report</span></div></div>
+    <div class="step" id="step3"><span class="num">03</span><div><b>Run &amp; read</b><span>Filters in, insights out</span></div></div>
+  </div>
+
+  <!-- STEP 1 : DATA LOCATION (COMPULSORY) -->
+  <section class="panel" id="dataPanel">
+    <h2><span class="accent">Step 1 —</span> Link your data folder</h2>
+    <p class="sub">This is compulsory before any tool unlocks. Click <b>Choose Data Folder</b> and select your local
+      GRID data clone in Finder/Explorer — the folder that contains <code class="inline">val/</code>,
+      <code class="inline">meta/</code> and <code class="inline">val-ability-supplements/</code>.
+      The data never leaves your machine and is never uploaded.</p>
+
+    <div class="folder-pick-row">
+      <button type="button" class="btn choose-folder-btn" data-choose-folder data-target="folderInput" data-msg="dataMsg">
+        📁 Choose Data Folder…
+      </button>
+      <span class="folder-pick-note">Opens your file manager — pick the data clone folder, nothing to type.</span>
+    </div>
+    <input type="file" id="folderInput" class="folder-input-hidden" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
+
+    <div class="linked-box" id="linkedBox">
+      <span class="tick">✓ LINKED</span>
+      <span class="p" id="linkedPathOut"></span>
+      <button type="button" class="btn ghost small" id="changePathBtn">Change…</button>
+    </div>
+    <div class="msg" id="dataMsg" role="alert" aria-live="polite"></div>
+
+    <details class="manual-entry">
+      <summary>Advanced: enter the folder path manually instead</summary>
+      <div class="path-row">
+        <input type="text" id="dataPathInput" placeholder="/Users/you/projects/C9/Data" autocomplete="off" spellcheck="false" aria-label="Data folder location">
+        <button type="button" class="btn ghost" id="linkDataBtn">Link Path</button>
+      </div>
+      <p class="hint">Use this only if the folder picker is unavailable in your browser. The backend verifies the
+        folder layout (<code>val/series.csv</code>, <code>meta/*.csv</code>, <code>val-ability-supplements/</code>) on first run.</p>
+    </details>
+  </section>
+
+  <!-- STEP 2 : THE 3 TOOLS -->
+  <section id="tools">
+    <h2 style="font-family:var(--font-display);font-size:30px;letter-spacing:1.8px;text-transform:uppercase;margin:26px 0 4px">Step 2 — Choose your tool</h2>
+    <p style="color:var(--muted);font-size:14.5px;margin-bottom:18px">Three separate tools. Link your data above to unlock them.</p>
+
+    <div class="cards">
+      <a class="tool-card locked" id="cardUtility" href="utility/index.html">
+        <span class="lock-badge" data-lock>🔒 Link data first</span>
+        <svg class="ticon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+          <path d="M32 6 L54 20 V44 L32 58 L10 44 V20 Z"/><circle cx="32" cy="32" r="8"/><path d="M32 14 V24 M32 40 V50 M18 32 H24 M40 32 H46"/>
+        </svg>
+        <span class="tag">Blueprint 01 · Utility</span>
+        <h3>Utility Placement &amp; Ability Analysis Engine</h3>
+        <p>See exactly where opponents place trapwires, cameras, smokes and recon — heatmaps per map, side and agent, with round-frequency evidence.</p>
+        <span class="open">Open tool <span class="arr">→</span></span>
+      </a>
+
+      <a class="tool-card locked" id="cardOperator" href="operator/index.html">
+        <span class="lock-badge" data-lock>🔒 Link data first</span>
+        <svg class="ticon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+          <circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="4" fill="currentColor"/><path d="M32 4 V18 M32 46 V60 M4 32 H18 M46 32 H60"/>
+        </svg>
+        <span class="tag">Blueprint 02 · Snipers</span>
+        <h3>Operator Tendency &amp; Sniper Profiler</h3>
+        <p>Who buys the Operator, how often, and where they set up in the first 20 seconds — aggressive forward angles vs passive pixel camps, profiled per player.</p>
+        <span class="open">Open tool <span class="arr">→</span></span>
+      </a>
+
+      <a class="tool-card locked" id="cardScout" href="scout/index.html">
+        <span class="lock-badge" data-lock>🔒 Link data first</span>
+        <svg class="ticon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+          <rect x="10" y="8" width="44" height="48"/><path d="M18 22 H46 M18 32 H46 M18 42 H36"/><path d="M44 48 l10 10 M50 48 l6 6" stroke-width="4"/>
+        </svg>
+        <span class="tag">Own Innovation · Full Report</span>
+        <h3>Automated Pro Tier Tactical Scouting Tool</h3>
+        <p>One click → a complete opponent report: map pool, comps, utility tendencies, Operator profile, anti-strat cards — plus a Cloud9 self-scout diff.</p>
+        <span class="open">Open tool <span class="arr">→</span></span>
+      </a>
+    </div>
+    <p class="card-note">All engines run locally in Python (streaming, single-pass O(n) per series file) against your linked folder. Nothing is uploaded.</p>
+  </section>
+
+  <footer>
+    <span><b>C9 Tactical Scouting</b> · Sky's The Limit 2026 · Category 1 (VAL/GC)</span>
+  </footer>
+</main>
+
+<script src="js/shared.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>

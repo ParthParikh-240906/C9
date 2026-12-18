@@ -1,0 +1,359 @@
+/*
+ * Shared frontend logic — Cloud9 VALORANT Tactical Scouting
+ *
+ * BACKEND CONTRACT (implemented later in Python; single-pass streaming, O(n) per file):
+ *   POST {apiBase}/api/validate-data  { path }                 -> { ok, layout:{val,meta,supplements}, seriesCount }
+ *   POST {apiBase}/api/utility        { dataPath, team, map, side, agent, abilityClass, ability, patch, event, minRounds }
+ *   POST {apiBase}/api/operator       { dataPath, team, map, side, weapon, player, agent, patch, ecoBand }
+ *   POST {apiBase}/api/scout          { dataPath, team, mapFocus, patchWindow, tier, modules[] }
+ * Until the backend is running, calls fail fast and pages render clearly-labelled DEMO results.
+ */
+"use strict";
+
+const C9 = {
+  apiBase: localStorage.getItem("c9_api_base") || "http://localhost:8000",
+  lsKey: "c9_data_path",
+};
+
+C9.getDataPath = function () {
+  const q = new URLSearchParams(location.search).get("data");
+  if (q) { localStorage.setItem(C9.lsKey, q); return q; }
+  return localStorage.getItem(C9.lsKey) || "";
+};
+C9.setDataPath = function (p) { localStorage.setItem(C9.lsKey, p); };
+C9.clearDataPath = function () { localStorage.removeItem(C9.lsKey); localStorage.removeItem("c9_data_folder"); };
+
+/* Folder picked via the native OS picker (browser never exposes the absolute path;
+   the Python backend resolves it later via /api/pick-folder). */
+C9.folderKey = "c9_data_folder";
+C9.getFolderPick = function () {
+  try {
+    const stored = JSON.parse(localStorage.getItem(C9.folderKey) || "null");
+    if (stored) return stored;
+    const qf = new URLSearchParams(location.search).get("folder");
+    if (qf) { const d = { name: qf }; localStorage.setItem(C9.folderKey, JSON.stringify(d)); return d; }
+    return null;
+  } catch (_) { return null; }
+};
+C9.setFolderPick = function (d) { localStorage.setItem(C9.folderKey, JSON.stringify(d)); };
+C9.isLinked = function () { return !!C9.getDataPath() || !!C9.getFolderPick(); };
+C9.linkedLabel = function () {
+  var f = C9.getFolderPick();
+  if (f && f.name) return f.name + (f.totalFiles ? "  ·  " + f.totalFiles + " files detected" : "");
+  return C9.getDataPath();
+};
+
+/* Inspect a picked folder's relative file list for the expected GRID layout. */
+C9.analyzeFolderFiles = function (fileList) {
+  var files = Array.prototype.slice.call(fileList || []);
+  var tops = {}, hasSeriesCsv = false, hasMetaCsv = false, valFiles = 0, suppFiles = 0;
+  files.forEach(function (f) {
+    var rel = f.webkitRelativePath || f.name || "";
+    var parts = rel.split("/");
+    var root = parts[0] || "";
+    var second = parts[1] || "";
+    if (root) tops[root] = (tops[root] || 0) + 1;
+    if (second === "val" && /\.jsonl\.zst$/i.test(rel)) valFiles++;
+    if (second === "val-ability-supplements" && /\.jsonl\.zst$/i.test(rel)) suppFiles++;
+    if (/\/val\/series\.csv$/i.test(rel) || rel.indexOf("val/series.csv") !== -1) hasSeriesCsv = true;
+    if (/\/meta\/[^/]+\.csv$/i.test(rel)) hasMetaCsv = true;
+  });
+  var rootName = Object.keys(tops).sort(function (a, b) { return tops[b] - tops[a]; })[0] || "";
+  var layoutOk = hasSeriesCsv && hasMetaCsv && valFiles > 0;
+  return {
+    name: rootName,
+    totalFiles: files.length,
+    valFiles: valFiles,
+    suppFiles: suppFiles,
+    hasSeriesCsv: hasSeriesCsv,
+    hasMetaCsv: hasMetaCsv,
+    layoutOk: layoutOk,
+    pickedAt: new Date().toISOString(),
+  };
+};
+
+/* Validate a folder path typed by the user (frontend sanity only —
+   the Python backend verifies the real folder layout on first run). */
+C9.validatePathInput = function (raw) {
+  const p = (raw || "").trim().replace(/\/+$/, "");
+  if (!p) return { ok: false, level: "err", msg: "Data folder location is required — point to your local clone of the GRID data (the folder containing val/, meta/ and val-ability-supplements/)." };
+  if (/\.(zst|jsonl|csv)$/i.test(p)) return { ok: false, level: "err", msg: "That looks like a file, not a folder. Point to the data FOLDER (e.g. …/C9/Data or …/stl-hackathon-2026-grid-starter)." };
+  if (!p.includes("/") && !p.includes("\\")) return { ok: false, level: "err", msg: "Enter a full folder path, e.g. /Users/you/projects/C9/Data — you can copy it from Finder/Explorer (right-click folder → Copy as Path)." };
+  const looksLikeData = /(^|\/)(Data|stl-hackathon-2026-grid-starter)(\/|$)/i.test(p);
+  return {
+    ok: true,
+    level: looksLikeData ? "ok" : "warn",
+    msg: looksLikeData
+      ? "Folder linked. The Python backend will verify the layout (val/series.csv, meta/*.csv, val-ability-supplements/) on first run."
+      : "Folder noted. It doesn't look like a standard data folder name — the backend will verify it contains val/, meta/ and val-ability-supplements/ on first run.",
+  };
+};
+
+/* Update every .status-pill on the page. */
+C9.refreshStatusPill = function (linked) {
+  document.querySelectorAll(".status-pill").forEach(function (el) {
+    el.classList.toggle("ok", !!linked);
+    el.innerHTML = '<span class="dot"></span>' + (linked ? "Data linked" : "Data not linked");
+  });
+};
+
+/* Wire a compulsory data-path form (home page + subpage gate banners).
+   opts: { input, msg, linkedBox, pathOut, onLinked } */
+C9.wireDataForm = function (opts) {
+  const input = document.getElementById(opts.input);
+  const msg = document.getElementById(opts.msg);
+  const btn = document.getElementById(opts.button);
+  if (!input || !btn) return;
+
+  function showMsg(level, text) {
+    if (!msg) return;
+    msg.className = "msg show " + level;
+    msg.textContent = text;
+  }
+  function markLinked(path) {
+    C9.setDataPath(path);
+    localStorage.removeItem(C9.folderKey); // manual path wins over an earlier folder pick
+    C9.refreshStatusPill(true);
+    if (opts.linkedBox) {
+      const box = document.getElementById(opts.linkedBox);
+      const out = document.getElementById(opts.pathOut);
+      if (box) box.classList.add("show");
+      if (out) out.textContent = path;
+    }
+    input.value = path;
+    if (opts.onLinked) opts.onLinked(path);
+  }
+  btn.addEventListener("click", function () {
+    const r = C9.validatePathInput(input.value);
+    input.classList.toggle("error", !r.ok);
+    input.classList.remove("shake"); void input.offsetWidth; // restart animation
+    if (!r.ok) { input.classList.add("shake"); showMsg("err", r.msg); input.focus(); return; }
+    markLinked(r.value || input.value.trim().replace(/\/+$/, ""));
+    showMsg(r.level, r.msg);
+  });
+  input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); btn.click(); } });
+  input.addEventListener("input", function () { input.classList.remove("error"); });
+
+  const existing = C9.getDataPath();
+  if (existing) {
+    input.value = existing;
+    if (opts.linkedBox) {
+      const box = document.getElementById(opts.linkedBox);
+      const out = document.getElementById(opts.pathOut);
+      if (box) box.classList.add("show");
+      if (out) out.textContent = existing;
+    }
+    C9.refreshStatusPill(true);
+    if (opts.onLinked) opts.onLinked(existing);
+  } else if (C9.getFolderPick()) {
+    C9.refreshStatusPill(true); // folder-picker link from an earlier visit
+  }
+  return { markLinked: markLinked, showMsg: showMsg };
+};
+
+/* Subpage gate: if no data folder linked (picker or manual path), reveal gate banner and disable Run buttons. */
+C9.enforceGate = function () {
+  if (C9.isLinked()) { C9.refreshStatusPill(true); return true; }
+  C9.refreshStatusPill(false);
+  const banner = document.querySelector(".gate-banner");
+  if (banner) banner.style.display = "block";
+  document.querySelectorAll(".btn-run").forEach(function (b) { b.disabled = true; });
+  return false;
+};
+
+/* Try the real Python backend; resolve null on any failure (caller falls back to demo). */
+C9.callBackend = async function (endpoint, payload) {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(function () { ctrl.abort(); }, 1500);
+    const res = await fetch(C9.apiBase + endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (_) { return null; }
+};
+
+/* Deterministic demo seeding: same filters -> same demo numbers during UI review. */
+C9.seedFrom = function (str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return function () { h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return ((h >>> 0) % 10000) / 10000; };
+};
+
+/* Required-field validation for filter forms. requiredIds: element ids that must be non-empty. */
+C9.validateRequired = function (requiredIds) {
+  let firstBad = null;
+  requiredIds.forEach(function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const bad = !el.value || !el.value.trim();
+    el.classList.toggle("error", bad);
+    if (bad) {
+      el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+      if (!firstBad) firstBad = el;
+    }
+  });
+  if (firstBad) { firstBad.focus(); firstBad.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  return !firstBad;
+};
+
+/* Fake-but-honest progress sequence while "backend" runs (also used for demo). */
+C9.runProgress = function (btn, progressEl, done) {
+  const steps = [
+    "Verifying data folder layout…",
+    "Streaming series files (single pass)…",
+    "Joining rosters / meta tables…",
+    "Aggregating rounds & zones…",
+    "Building coach view…",
+  ];
+  btn.disabled = true;
+  const bar = progressEl.querySelector("i");
+  const txt = progressEl.querySelector(".step-txt");
+  progressEl.classList.add("show");
+  let i = 0;
+  bar.style.width = "4%";
+  const tick = setInterval(function () {
+    i++;
+    bar.style.width = Math.min(96, 4 + i * 19) + "%";
+    txt.textContent = steps[Math.min(i, steps.length - 1)];
+    if (i >= 5) {
+      clearInterval(tick);
+      bar.style.width = "100%";
+      txt.textContent = "Done.";
+      setTimeout(function () { progressEl.classList.remove("show"); btn.disabled = false; done(); }, 320);
+    }
+  }, 380);
+};
+
+/* Draw a value-noise style heatmap on a canvas over a schematic map bounds rectangle.
+   zones: [{x,y (0..1), w, amp}] gaussian blobs. Returns {cellRounds} hover helper data. */
+C9.drawHeatmap = function (canvas, seedStr, zones, maxVal) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = canvas.clientWidth || 640, H = Math.round(W * 0.62);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  canvas.style.height = H + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const rnd = C9.seedFrom(seedStr);
+  const gw = 72, gh = 45, cw = W / gw, ch = H / gh;
+  const grid = new Float32Array(gw * gh);
+  zones.forEach(function (z) {
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const dx = gx / gw - z.x, dy = gy / gh - z.y;
+      const d2 = (dx * dx) / (z.w * z.w) + (dy * dy) / (z.w * 0.72 * z.w * 0.72);
+      grid[gy * gw + gx] += z.amp * Math.exp(-d2 * 2.4) * (0.75 + rnd() * 0.35);
+    }
+  });
+  // base map
+  ctx.fillStyle = "#101c27"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(147,165,181,.16)"; ctx.lineWidth = 1;
+  for (let gx = 0; gx <= gw; gx += 6) { ctx.beginPath(); ctx.moveTo(gx * cw, 0); ctx.lineTo(gx * cw, H); ctx.stroke(); }
+  for (let gy = 0; gy <= gh; gy += 5) { ctx.beginPath(); ctx.moveTo(0, gy * ch); ctx.lineTo(W, gy * ch); ctx.stroke(); }
+  // site blocks (schematic)
+  ctx.fillStyle = "rgba(236,232,225,.045)";
+  ctx.fillRect(W * 0.04, H * 0.08, W * 0.2, H * 0.3);
+  ctx.fillRect(W * 0.76, H * 0.62, W * 0.2, H * 0.3);
+  ctx.fillStyle = "rgba(236,232,225,.55)";
+  ctx.font = "700 15px 'Barlow Condensed',sans-serif";
+  ctx.fillText("A", W * 0.125, H * 0.26); ctx.fillText("B", W * 0.845, H * 0.79);
+  ctx.fillText("MID", W * 0.47, H * 0.52);
+  // heat cells
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const v = grid[gy * gw + gx] / maxVal;
+    if (v < 0.06) continue;
+    const a = Math.min(0.92, v * 0.95);
+    ctx.fillStyle = v < 0.35 ? "rgba(255,140,66," + a + ")" : v < 0.65 ? "rgba(255,70,85," + a + ")" : "rgba(255,214,64," + a + ")";
+    ctx.fillRect(gx * cw, gy * ch, cw + 0.5, ch + 0.5);
+  }
+  canvas._heat = { grid: grid, gw: gw, gh: gh, maxVal: maxVal, W: W, H: H };
+  return canvas._heat;
+};
+
+/* Attach hover tooltip to a heatmap canvas. pctFn(v01)->display string */
+C9.attachHeatTip = function (canvas, tipEl, pctFn) {
+  canvas.addEventListener("mousemove", function (e) {
+    const h = canvas._heat; if (!h) return;
+    const r = canvas.getBoundingClientRect();
+    const gx = Math.floor(((e.clientX - r.left) / r.width) * h.gw);
+    const gy = Math.floor(((e.clientY - r.top) / r.height) * h.gh);
+    if (gx < 0 || gy < 0 || gx >= h.gw || gy >= h.gh) { tipEl.style.display = "none"; return; }
+    const v = h.grid[gy * h.gw + gx] / h.maxVal;
+    tipEl.style.display = "block";
+    tipEl.style.left = (e.clientX - r.left + 14) + "px";
+    tipEl.style.top = (e.clientY - r.top + 12) + "px";
+    tipEl.textContent = pctFn(Math.max(0, Math.min(1, v)));
+  });
+  canvas.addEventListener("mouseleave", function () { tipEl.style.display = "none"; });
+};
+
+/* ---------------- Choose Folder (native OS picker) ----------------
+   Click flow: 1) ask the Python backend to open the OS dialog (returns the true
+   absolute path — POST /api/pick-folder, no timeout: the human picks at leisure).
+   2) If no backend is running yet, fall back to the browser's directory picker
+   (<input webkitdirectory> → Finder/Explorer). Browsers never expose the absolute
+   path from that picker, so we validate the folder layout from relative paths and
+   let the backend resolve the real path on first run. */
+C9.pickFolderViaBackend = async function () {
+  try {
+    const res = await fetch(C9.apiBase + "/api/pick-folder", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j && j.path ? j.path : null;
+  } catch (_) { return null; } // connection refused etc. -> browser picker fallback
+};
+
+C9.announceLinked = function (label) {
+  C9.refreshStatusPill(true);
+  window.dispatchEvent(new CustomEvent("c9-linked", { detail: { label: label } }));
+};
+
+C9.initFolderPickers = function () {
+  C9.refreshStatusPill(C9.isLinked()); // correct pill state on every page load
+  document.querySelectorAll("[data-choose-folder]").forEach(function (btn) {
+    const input = document.getElementById(btn.getAttribute("data-target"));
+    const msgEl = document.getElementById(btn.getAttribute("data-msg") || "");
+    function showMsg(level, text) {
+      if (!msgEl) return;
+      msgEl.className = "msg show " + level;
+      msgEl.textContent = text;
+    }
+    btn.addEventListener("click", async function () {
+      btn.disabled = true;
+      const backendPath = await C9.pickFolderViaBackend();
+      btn.disabled = false;
+      if (backendPath) {
+        C9.setDataPath(backendPath);
+        showMsg("ok", "Folder linked: " + backendPath + " — the backend will verify the layout on first run.");
+        C9.announceLinked(backendPath);
+        return;
+      }
+      if (input) input.click(); // native Finder/Explorer directory picker
+    });
+    if (!input) return;
+    input.addEventListener("change", function () {
+      if (!input.files || !input.files.length) return; // user cancelled — stay gated, no error
+      const info = C9.analyzeFolderFiles(input.files);
+      if (!info.name) { showMsg("err", "No folder detected. Please select the data folder itself (the one containing val/, meta/, val-ability-supplements/)."); return; }
+      C9.setFolderPick(info);
+      if (info.layoutOk) {
+        showMsg("ok", "Folder \"" + info.name + "\" linked — GRID layout detected (" +
+          info.valFiles + " series feeds" + (info.suppFiles ? ", " + info.suppFiles + " ability supplements" : "") +
+          ", " + info.totalFiles + " files total). The backend resolves the full path from this selection on first run.");
+      } else {
+        showMsg("warn", "Folder \"" + info.name + "\" selected (" + info.totalFiles + " files) but the expected layout wasn't fully detected " +
+          "(need val/series.csv, val/*.zst feeds and meta/*.csv). You can still continue — the backend will verify on first run, " +
+          "or pick again / use the manual path below.");
+      }
+      C9.announceLinked(C9.linkedLabel());
+      input.value = ""; // allow re-picking the same folder
+    });
+  });
+};
+document.addEventListener("DOMContentLoaded", C9.initFolderPickers);

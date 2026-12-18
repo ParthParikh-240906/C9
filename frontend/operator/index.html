@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operator Tendency &amp; Sniper Profiler — C9 Tactical Scouting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <span class="brand-mark">C9</span>
+    <span class="brand-txt"><b>Tactical Scouting</b><span>Cloud9 x JetBrains 2026</span></span>
+  </a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="../index.html">Home</a>
+    <a href="../utility/">Utility Engine</a>
+    <a href="../operator/" class="active">Operator Profiler</a>
+    <a href="../scout/">Scouting Report</a>
+  </nav>
+  <span class="status-pill" role="status"><span class="dot"></span>Data not linked</span>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <a class="backlink" href="../index.html#tools">← Back to Home</a>
+    <div class="eyebrow">// Blueprint 02 · Category 1</div>
+    <h1>Operator Tendency &amp;<br>Sniper <span class="red">Profiler</span></h1>
+    <p class="lead" style="color:var(--muted);max-width:720px;margin-top:14px;line-height:1.55">
+      Who buys the Operator, on which rounds — and where do they set up once the barrier drops?
+      The profiler derives possession from inventory snapshots and profiles holder positions by round-time bucket.</p>
+  </div>
+
+  <section class="panel gate-banner" id="gateBanner">
+    <h2><span class="accent">Data folder required</span></h2>
+    <p class="sub">Link your local GRID data folder first — this tool reads everything from that location.</p>
+    <div class="folder-pick-row">
+      <button type="button" class="btn choose-folder-btn" data-choose-folder data-target="gateFolderInput" data-msg="gateMsg">📁 Choose Data Folder…</button>
+      <span class="folder-pick-note">Opens Finder/Explorer — select the folder containing <code class="inline">val/</code>, <code class="inline">meta/</code>, <code class="inline">val-ability-supplements/</code>.</span>
+    </div>
+    <input type="file" id="gateFolderInput" class="folder-input-hidden" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
+    <details class="manual-entry">
+      <summary>Advanced: enter the folder path manually instead</summary>
+      <div class="path-row">
+        <input type="text" id="gateInput" placeholder="/Users/you/projects/C9/Data" autocomplete="off" spellcheck="false" aria-label="Data folder location">
+        <button type="button" class="btn ghost" id="gateBtn">Link Path</button>
+      </div>
+    </details>
+    <div class="msg" id="gateMsg" role="alert" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Sniper <span class="accent">filters</span></h2>
+    <p class="sub">Fields marked <span style="color:var(--red);font-weight:700">*</span> are required.</p>
+
+    <div class="filters-grid">
+      <div class="field">
+        <label for="fTeam">Opponent team <span class="req">*</span></label>
+        <select id="fTeam">
+          <option value="">Select team…</option>
+          <option>Cloud9</option><option>Cloud9 GC</option><option>Sentinels</option><option>G2 Esports</option>
+          <option>Leviatan</option><option>FlyQuest Red</option><option>Team Liquid Visa</option>
+          <option>Made In Brazil</option><option>Ghost Gaming</option><option>VISA KRÜ Blaze</option>
+          <option>Fusion</option><option>MYVRA</option><option>GIANTX (2)</option><option>Zen Esports (2)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fMap">Map <span class="req">*</span></label>
+        <select id="fMap">
+          <option value="">Select map…</option>
+          <option>haven</option><option>lotus</option><option>split</option><option>ascent</option><option>pearl</option>
+          <option>bind</option><option>sunset</option><option>icebox</option><option>fracture</option>
+          <option>corrode</option><option>breeze</option><option>abyss</option><option>summit</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fSide">Side <span class="req">*</span></label>
+        <select id="fSide">
+          <option value="">Select side…</option>
+          <option>Defence</option><option>Attack</option><option>Both halves</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fWeapon">Weapon <span class="req">*</span></label>
+        <select id="fWeapon">
+          <option value="">Select weapon…</option>
+          <option value="operator">Operator</option>
+          <option value="odin">Odin</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fPlayer">Holder (player)</label>
+        <select id="fPlayer">
+          <option value="">Primary holder (auto)</option>
+          <option>melissa</option><option>srN</option><option>conir</option><option>lissA</option>
+          <option>bizerra</option><option>daiki</option><option>allie</option><option>Tok1o</option>
+        </select>
+        <div class="help">Backend lists everyone who ever held the weapon for this team.</div>
+      </div>
+      <div class="field">
+        <label for="fAgent">Holder agent</label>
+        <select id="fAgent">
+          <option value="">All agents</option>
+          <option>jett</option><option>chamber</option><option>yoru</option><option>neon</option><option>iso</option>
+          <option>waylay</option><option>reyna</option><option>all other agents</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fPatch">Patch window</label>
+        <select id="fPatch">
+          <option value="">All patches</option>
+          <option>Current patch (13.x)</option><option>Last 2 patches</option><option>12.x–13.x</option>
+          <option>11.x–13.x</option><option>All (10.x–13.x)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fEco">Economy context</label>
+        <select id="fEco">
+          <option>All buy types</option><option>Full-buy rounds only</option><option>Force-buy rounds</option><option>Eco / half-buy rounds</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Round-time focus</label>
+        <div class="check-row">
+          <label class="check"><input type="checkbox" class="bucket" value="0-20" checked> 0–20s setup</label>
+          <label class="check"><input type="checkbox" class="bucket" value="20-40" checked> 20–40s</label>
+          <label class="check"><input type="checkbox" class="bucket" value="40+" checked> 40s+ late round</label>
+        </div>
+        <div class="help">t0 = freeze-time end (barrier drop). Early setup is where aggression shows.</div>
+      </div>
+    </div>
+
+    <div class="msg err" id="filterMsg" role="alert" aria-live="polite"></div>
+
+    <div class="run-row">
+      <button type="button" class="btn btn-run" id="runBtn">◎ Run Sniper Profile</button>
+      <span class="fine">Backend: Python — possession from inventory snapshots (no purchase events exist in the feed), positions sampled from states + ability casts. Single-pass O(n) per file.</span>
+    </div>
+    <div class="progress" id="progress"><div class="bar"><i></i></div><div class="step-txt">Starting…</div></div>
+  </section>
+
+  <section class="panel results" id="results" aria-live="polite">
+    <span class="demo-badge" id="demoBadge">Demo preview — Python backend not connected yet</span>
+    <h2>Operator <span class="accent">profile</span></h2>
+    <div class="insight" id="insightText"></div>
+    <div class="chips" id="evidenceChips"></div>
+    <div class="stat-cards" id="statCards"></div>
+
+    <h3 style="font-family:var(--font-display);letter-spacing:1.6px;text-transform:uppercase;font-size:20px;margin-top:24px">Who holds it — possession share</h3>
+    <div id="holderBars"></div>
+
+    <h3 style="font-family:var(--font-display);letter-spacing:1.6px;text-transform:uppercase;font-size:20px;margin-top:24px">Setup by round-time bucket</h3>
+    <div class="mini-maps">
+      <figure><figcaption>0–20s · Opening setup</figcaption><div class="mapbox"><canvas id="heat0" style="width:100%"></canvas></div></figure>
+      <figure><figcaption>20–40s · Mid-round</figcaption><div class="mapbox"><canvas id="heat1" style="width:100%"></canvas></div></figure>
+      <figure><figcaption>40s+ · Late round</figcaption><div class="mapbox"><canvas id="heat2" style="width:100%"></canvas></div></figure>
+    </div>
+
+    <div class="res-grid equal">
+      <div>
+        <h3 style="font-family:var(--font-display);letter-spacing:1.6px;text-transform:uppercase;font-size:19px;margin-top:20px">Economy context</h3>
+        <div id="ecoBars"></div>
+      </div>
+      <div>
+        <h3 style="font-family:var(--font-display);letter-spacing:1.6px;text-transform:uppercase;font-size:19px;margin-top:20px">After losing the Operator</h3>
+        <table class="data" aria-label="After losing operator">
+          <thead><tr><th>Next round</th><th>Share</th></tr></thead>
+          <tbody id="afterLossTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="antistrat">
+      <h4>⚔ Anti-strat card — suggested Cloud9 response</h4>
+      <p id="antiStratText"></p>
+    </div>
+  </section>
+
+  <footer>
+    <span><b>C9 Tactical Scouting</b> · Operator Tendency &amp; Sniper Profiler</span>
+    <span>Possession = inventory-snapshot derived · Positions are sampled, not continuous · GRID data stays local</span>
+  </footer>
+</main>
+
+<script src="../js/shared.js"></script>
+<script src="operator.js"></script>
+</body>
+</html>

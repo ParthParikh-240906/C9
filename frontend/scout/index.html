@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Automated Pro Tier Tactical Scouting Tool — C9 Tactical Scouting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <span class="brand-mark">C9</span>
+    <span class="brand-txt"><b>Tactical Scouting</b><span>Cloud9 x JetBrains 2026</span></span>
+  </a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="../index.html">Home</a>
+    <a href="../utility/">Utility Engine</a>
+    <a href="../operator/">Operator Profiler</a>
+    <a href="../scout/" class="active">Scouting Report</a>
+  </nav>
+  <span class="status-pill" role="status"><span class="dot"></span>Data not linked</span>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <a class="backlink" href="../index.html#tools">← Back to Home</a>
+    <div class="eyebrow">// Own Innovation · Category 1</div>
+    <h1>Automated Pro Tier<br>Tactical <span class="red">Scouting Tool</span></h1>
+    <p class="lead" style="color:var(--muted);max-width:720px;margin-top:14px;line-height:1.55">
+      Pick an opponent — get the full report: map pool, compositions, utility tendencies, Operator profile,
+      anti-strat cards, and how Cloud9 compares. One click instead of hours of VOD.</p>
+  </div>
+
+  <section class="panel gate-banner" id="gateBanner">
+    <h2><span class="accent">Data folder required</span></h2>
+    <p class="sub">Link your local GRID data folder first — this tool reads everything from that location.</p>
+    <div class="folder-pick-row">
+      <button type="button" class="btn choose-folder-btn" data-choose-folder data-target="gateFolderInput" data-msg="gateMsg">📁 Choose Data Folder…</button>
+      <span class="folder-pick-note">Opens Finder/Explorer — select the folder containing <code class="inline">val/</code>, <code class="inline">meta/</code>, <code class="inline">val-ability-supplements/</code>.</span>
+    </div>
+    <input type="file" id="gateFolderInput" class="folder-input-hidden" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
+    <details class="manual-entry">
+      <summary>Advanced: enter the folder path manually instead</summary>
+      <div class="path-row">
+        <input type="text" id="gateInput" placeholder="/Users/you/projects/C9/Data" autocomplete="off" spellcheck="false" aria-label="Data folder location">
+        <button type="button" class="btn ghost" id="gateBtn">Link Path</button>
+      </div>
+    </details>
+    <div class="msg" id="gateMsg" role="alert" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Report <span class="accent">setup</span></h2>
+    <p class="sub">Fields marked <span style="color:var(--red);font-weight:700">*</span> are required. Meta sections answer instantly; feed deep-dives stream only this opponent's series.</p>
+
+    <div class="filters-grid">
+      <div class="field">
+        <label for="fTeam">Opponent team <span class="req">*</span></label>
+        <select id="fTeam">
+          <option value="">Select opponent…</option>
+          <option>Sentinels</option><option>G2 Esports</option><option>Leviatan</option><option>FlyQuest Red</option>
+          <option>Team Liquid Visa</option><option>Made In Brazil</option><option>Ghost Gaming</option>
+          <option>VISA KRÜ Blaze</option><option>Fusion</option><option>MYVRA</option>
+          <option>GIANTX (2)</option><option>Zen Esports (2)</option>
+          <option disabled>—— self-scout ——</option>
+          <option>Cloud9</option><option>Cloud9 GC</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fTier">Tournament tier <span class="req">*</span></label>
+        <select id="fTier">
+          <option value="">Select tier…</option>
+          <option>VCT Americas + Masters (main tier)</option>
+          <option>Game Changers (all regions)</option>
+          <option>Everything (2025–2026)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fMapFocus">Map focus</label>
+        <select id="fMapFocus">
+          <option value="">Full report (all maps)</option>
+          <option>haven</option><option>lotus</option><option>split</option><option>ascent</option><option>pearl</option>
+          <option>bind</option><option>sunset</option><option>icebox</option><option>fracture</option>
+          <option>corrode</option><option>breeze</option><option>abyss</option><option>summit</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fPatchWindow">Patch window</label>
+        <select id="fPatchWindow">
+          <option>Current patch era (12.x–13.x)</option><option>Last 2 patches</option>
+          <option>2026 season</option><option>All patches (10.x–13.x)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fForm">Recent form window</label>
+        <select id="fForm">
+          <option>Last 5 series</option><option>Last 10 series</option><option>Last 20 series</option><option>All meetings</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Compare against</label>
+        <select id="fCompare">
+          <option>Cloud9 (VCT Americas)</option><option>Cloud9 GC (Game Changers)</option><option>No comparison</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column:1/-1">
+        <label>Report modules</label>
+        <div class="check-row">
+          <label class="check"><input type="checkbox" class="mod" value="meta" checked> Map pool &amp; form (meta — instant)</label>
+          <label class="check"><input type="checkbox" class="mod" value="comps" checked> Agent pools &amp; compositions</label>
+          <label class="check"><input type="checkbox" class="mod" value="utility" checked> Utility tendencies</label>
+          <label class="check"><input type="checkbox" class="mod" value="operator" checked> Operator profile</label>
+          <label class="check"><input type="checkbox" class="mod" value="economy" checked> Economy &amp; round outcomes</label>
+          <label class="check"><input type="checkbox" class="mod" value="selfscout" checked> Self-scout diff vs Cloud9</label>
+        </div>
+        <div class="help">Untick deep-dive modules for a fast meta-only brief (seconds, no feed streaming).</div>
+      </div>
+    </div>
+
+    <div class="msg err" id="filterMsg" role="alert" aria-live="polite"></div>
+
+    <div class="run-row">
+      <button type="button" class="btn btn-run" id="runBtn">▶ Generate Scouting Report</button>
+      <span class="fine">Backend: Python — meta queries first (instant), then single-pass O(n) streaming of this opponent's series only, cached per series.</span>
+    </div>
+    <div class="progress" id="progress"><div class="bar"><i></i></div><div class="step-txt">Starting…</div></div>
+  </section>
+
+  <section class="panel results" id="results" aria-live="polite">
+    <span class="demo-badge" id="demoBadge">Demo preview — Python backend not connected yet</span>
+    <h2 id="reportTitle">Scouting <span class="accent">report</span></h2>
+    <div class="insight" id="reportHeadline"></div>
+    <div class="chips" id="evidenceChips"></div>
+    <div id="reportBody"></div>
+    <div class="run-row" style="margin-top:22px">
+      <button type="button" class="btn ghost" id="exportBtn">Export one-pager (backend)</button>
+      <span class="fine">Backend export renders a printable one-page brief for the coaching chat.</span>
+    </div>
+    <div class="msg warn" id="exportMsg" role="status"></div>
+  </section>
+
+  <footer>
+    <span><b>C9 Tactical Scouting</b> · Automated Pro Tier Tactical Scouting Tool</span>
+    <span>Meta-first, then deep-dive · Valid sessions only · GRID data stays local</span>
+  </footer>
+</main>
+
+<script src="../js/shared.js"></script>
+<script src="scout.js"></script>
+</body>
+</html>
