@@ -1,0 +1,15 @@
+# GRID hackathon data — licensed, must NEVER be committed (see Data/README.md license terms)
+Data/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.sqlite3
+*.duckdb
+
+# Local derived caches / extracts built from the data (also never commit)
+work/
+cache/
+
+# OS noise
+.DS_Store
