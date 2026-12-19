@@ -1,131 +1,158 @@
 # Plan — Utility Placement & Ability Analysis Engine
 
 **Hackathon fit:** Cloud9 x JetBrains *Sky's The Limit 2026*, **Category 1 (VAL/GC)** — featured blueprint #1.
-**One-line pitch:** Turn raw GRID ability data into map heatmaps that answer, visually:
-*"Opponent X uses Sentinel utility at this spot on Map Y in 60% of defence rounds — here's the evidence (N rounds)."*
+**One-line pitch:** Map exactly where an opponent *deploys* their sentinel utility — and answer, visually:
+*"Opponent X puts their trapwire in this setup on Map Y in 62% of defence rounds — here's the evidence (38/61 rounds)."*
 
 That sentence format is straight from the Devpost judging criteria, so build the whole tool around producing it reliably.
 
 ---
 
-## 1. What you are building
+## 1. Scope decision: PLACEABLE ONLY
 
-A coach-facing web app (no chatbot UI — judges explicitly don't want a prompt box) where a coach:
+This engine analyses **placeable utility only** — abilities whose device ends up deployed at/near where the caster stood when casting it, so the supplement's interpolated cast position is a trustworthy "placement zone".
 
-1. Picks an opponent team, map, side, player/agent and ability (filters).
-2. Sees a **heatmap on the map** of where that utility was cast/placed, with frequency numbers ("75/100 rounds").
-3. Reads **evidence chips**: rounds analyzed, matches analyzed, casts counted, % of rounds.
-4. Gets an **anti-strat card**: a plain-English tendency + a suggested Cloud9 response.
+Devpost's own priority list agrees: *"Priority should be given to 'Placeable' utility (e.g., Cypher trapwires, Killjoy alarm bots, Vyse walls, Chamber trips)."*
 
-Priority order from Devpost: **placeable utility first** (Cypher trapwire/spycam/cage, Killjoy alarmbot/turret, Vyse walls, Chamber trip), then recon, smokes, reactive stall, flashes.
+### Explicitly out of scope (and why)
 
-## 2. Data you have (verified against your local `Data/` clone)
+| Class | Decision | Reason |
+|---|---|---|
+| **Projectiles** (recon bolt, paint shells, shock bolt, frag-ment, guided salvo…) | ❌ Excluded | Landing spot depends on the *throw type* — normal throw, jump throw, and momentum jump-throw all land differently from the same cast spot. Cast position + aim vector cannot determine the landing with coach-grade reliability. Estimating would manufacture false precision. |
+| **Smokes / targeted zones** (dark cover, nebula, sky smoke, poison cloud orb, Astra stars…) | ❌ Excluded | These can be targeted *anywhere on the whole map* (sky/targeting UI). Caster position is not the smoke position, and aim direction gives no distance. Plotting caster spots would actively mislead a coach. |
+| **Self-movement** (Jett dash, Raze blast-pack, Gekko abilities…) | ❌ Excluded | Destinations are freeform/unpredictable — the cast spot tells a coach nothing about where the player ends up. |
+| **Chamber `rendezvous`** (the one self-movement exception: teleports *to a fixed anchor*) | ⏸ Stretch only | The anchor is a placed location, so rendezvous casts might reveal anchor setups. But which position the supplement records at teleport-cast (departure vs arrival) must be validated first. Not in MVP. |
+| **Replay/ult-on-target** (Cypher neural-theft, etc.) | ❌ Excluded | Target-determined, not placement-determined. |
 
-Your local data lives in `../Data/` relative to this folder (`../../Data` from inside this folder). It is **gitignored — never commit it**. Point your code at it with an env var:
+Everything below — taxonomy, extractor, aggregation, API, UI — serves the placeable class only.
+
+## 2. What "placeable" means in this data (classification criteria)
+
+Include an ability ID **iff** the device is deployed at the spot the player intends, **within placement range of the caster at cast time** — the player does *not* need to be standing next to a wall; most placeables can be deployed a few metres away (e.g. trapwire across a doorway from just inside it, camera stuck to a wall across a small gap). What matters is that the final device position is determined by the caster's deployment *near their cast position*, not by a long flight, sky-targeting, or self-movement. Exclude anything thrown through the air over distance, targeted via map/sky UI anywhere on the map, or self-locating.
+
+Starting hypothesis (verify every ID empirically in Phase 1 — do not trust memory):
+
+| Agent | ✅ Include (deployed at caster) | ❌ Exclude (thrown / targeted / self) |
+|---|---|---|
+| Cypher | `trapwire`, `spycam`, `cyber-cage` (short toss to ground in front — still a placement zone) | `neural-theft` |
+| Killjoy | `alarmbot`, `turret` | `nanoswarm` (thrown), `lockdown` (ult zone) |
+| Chamber | `trademark` | `headhunter`, `rendezvous` (stretch, see §1) |
+| Vyse | `shear` (wall placed at a doorway near caster) | `razorvine`, `arc-rose` (thrown devices), `steel-garden` |
+| Viper | `toxic-screen` (emitter deployed near caster — plot the *emitter* zone, label it) | `poison-cloud` (orb targeted/thrown), `snake-bite`, `viper's-pit` |
+| Deadlock | `sonic-sensor` (placed on a wall near caster; ID verified via taxonomy builder) | `gravnet`, `barrier-mesh` (thrown orbs) |
+| Everyone else | — | Throws/targets/self-moves (Sova, Raze, Omen, Astra, Brimstone, Sage, Breach, Skye, KAY/O, Fade, Gekko, Harbor, Clove, Iso, Neon, Yoru, Tejo, Phoenix, Jett, Reyna, Waylay, Veto…) |
+
+Accuracy note for coaching honesty: interpolated cast position = *where the player stood while deploying*, and the device itself lands within placement range of that spot (often 0–4 m away, e.g. wire attached across a choke the player is standing just inside). That's zone-accurate for setup analysis — exactly the granularity coaches work at ("A-link wire", "B-main cam") — but it is **not** the device's exact pixel. UI copy must say **"deployment zone"**, never "exact device location". Clustering radius (~4 m) absorbs this placement-range offset by design.
+
+## 3. Data you have (verified against the local `Data/` clone)
+
+Local data: `../Data/` from repo root (`../../Data` from this folder). **Gitignored — never commit it.** Code reads:
 
 ```python
-import os, pathlib
-DATA_DIR = pathlib.Path(os.environ.get("STL_DATA_DIR", "../Data"))  # adjust to your clone
+DATA_DIR = pathlib.Path(os.environ.get("STL_DATA_DIR", "../Data"))
 ```
 
-| Source | What it gives you | Key fields |
+| Source | Role for this engine | Key fields |
 |---|---|---|
-| `Data/val-ability-supplements/{seriesId}.jsonl.zst` | **The core of this tool.** One row per ability cast: where the caster stood, aim direction, movement, at cast moment. | `series_id`, `game_id`, `grid_event_id`, `in_grid`, `occurred_at`, `player_id`, `ability`, `slot`, `charges_consumed`, `interpolated.position/view/velocity`, `frame_before/after`, `quality` |
-| `Data/val/events_{seriesId}_grid.jsonl.zst` | GRID feed. `player-used-ability` events join to the supplement via `events[].id = grid_event_id`. Also gives round boundaries, map name + `map.bounds`, sides, scores. | envelope `occurredAt`, `seriesState` (full only if `includesFullState`), event `actor/target` |
-| `Data/val/series.csv` | Index of all 857 VAL series: event, stage, date, teams, feed + supplement paths. Use this to pick matches — never glob blindly. | `series_id`, `event`, `teams`, `ability_supplement` |
-| `Data/meta/games.csv` | One row per map: map, patch, winner, scores, session validity. Your filtered local copy is Val-only; on a fresh clone filter `title == "val"`. | `series_id`, `map`, `patch`, `session_valid`, `team1/2_id` |
-| `Data/meta/rosters.csv` | Who played which agent, on which side, in which game. Joins supplement `player_id` → agent name. | `series_id`, `game_id`, `player_id`, `character_name`, `team_id`, `side` |
-| `Data/meta/characters.csv` | The 29 Val agents (Astra … Yoru, incl. newer ones: Veto, Waylay, Tejo). Character IDs are slugs like `cypher`. | `character_id`, `name`, `games_played` |
+| `Data/val-ability-supplements/{seriesId}.jsonl.zst` | **Core source.** Precise cast position/aim/movement per cast. | `series_id`, `game_id`, `grid_event_id`, `in_grid`, `occurred_at`, `player_id`, `ability`, `slot`, `charges_consumed`, `interpolated.position/view/velocity`, `quality` |
+| `Data/val/events_{seriesId}_grid.jsonl.zst` | Join target (`player-used-ability`, `events[].id = grid_event_id`); round boundaries, map + `map.bounds`, sides. | envelope `occurredAt`; `seriesState` full only if `includesFullState` |
+| `Data/val/series.csv` | Index of 857 series — pick matches here, never glob blindly. | `series_id`, `event`, `teams`, `ability_supplement` |
+| `Data/meta/games.csv` | Map, patch, `session_valid` per game — round denominators + validity filter. | `series_id`, `game_id`, `map`, `patch`, `session_valid` |
+| `Data/meta/rosters.csv` | `(game_id, player_id)` → agent/team/side. Attributes casts to agents. | `player_id`, `character_name`, `team_id`, `side` |
+| `Data/meta/characters.csv` | 29 agents, IDs are slugs (`cypher`…). | `character_id`, `name` |
 
-Verified scale (one sampled series, EG vs LOUD): **2,018 supplement casts**, 1,859 of them `in_grid=True`, ~92% `quality="ok"`. Slots seen: `ABILITY_1`, `ABILITY_2`, `GRENADE`, `ULTIMATE`, `PASSIVE`.
+Verified scale (EG vs LOUD sample series): 2,018 supplement casts, 1,859 `in_grid=True`, ~92% `quality="ok"`.
+Docs: `Data/val-ability-supplements/README.md`, `Data/README.md` Recipes (join recipe included).
 
-Docs to read first: `Data/val-ability-supplements/README.md` (schema, quality flags, low-rate caveat) and the "Recipes" section of `Data/README.md` (join recipe included).
+Quality rules: MVP includes `quality == "ok"` only; `in_grid == False` casts excluded from headline %;
+VCT Americas 2025 series are 1 Hz low-rate (coarser positions — note in methodology).
 
-## 3. The hard part you must handle honestly: cast position ≠ landing position
+## 4. How we showcase placeable setups to coaches (the core design)
 
-GRID records *where the caster stood and aimed*, not where utility lands. Devpost says landing reconstruction is **not required** — but don't fake precision. Handle it per utility class:
+**Recommendation: Setup Map = heatmap + discrete setup clusters + linked setup cards.** Pure heatmap alone smears distinct setups together; pure scatter is unreadable. Coaches think in *setups* ("their A-link nest"), so the primary unit is the **setup cluster**, with heat underneath for texture.
 
-| Class | Examples (verify exact IDs in Phase 1) | What to plot |
-|---|---|---|
-| **Placeable** (priority) | Cypher `trapwire`, `spycam`, `cyber-cage`; Chamber `trademark`; Vyse `razorvine`, `shear`, `arc-rose`; Viper `toxic-screen` | Caster position ≈ placement zone. Label the axis "cast/placement zone". This is accurate enough for trapwire-style setups. |
-| **Projectiles** | Sova `recon-bolt`, Raze `paint-shells`, Gekko `misfit`… | **Estimated** landing = `interpolated.position + view × range[ability]`, clipped to `map.bounds`. Show with dashed ring + "estimated" legend. Range table per ability is your own assumption — document it in the UI. |
-| **Smokes / targeted zones** | Omen `dark-cover`, Astra `nebula-dissipate`, Viper `poison-cloud`, Brimstone smokes | Estimate like projectiles; label "aim-estimated zone". |
-| **Self / movement** | Jett `tailwind`, Chamber `rendezvous`, Raze `blast-pack` | Caster position only; useful context, deprioritize in UI. |
+### The view (per team + map + side + ability filter set)
 
-Also use `interpolated.view` (the unit aim vector) to skip the 2D GRID position lag — the supplement README explicitly recommends the interpolated position over GRID's.
+1. **Map canvas** — schematic plot over the map's true `map.bounds` (normalized `u=(x-min)/(max-min)`), site blocks labelled A / Mid / B. No official map artwork exists in the data (and Riot map images in a public repo are an IP risk) — schematic zones are safe and read clearly.
+2. **Heat layer** — binned cast density (48×36 grid, lightly smoothed). Answers "where is this used at all?"
+3. **Setup clusters (the headline feature)** — cluster cast positions per map+side (DBSCAN, eps ≈ 400 cm ≈ 4 m, tuned after inspecting spread; trapwire setups on the same wall belong together, different sites don't). Each cluster = one named **setup**, drawn as a pinned marker at its centroid with its round-frequency ("62%"). Answers "what are their actual setups?"
+4. **Setup cards (beside the map, click ↔ highlight both ways)** — per setup: % of rounds, rounds hit/total, cast count, which players deploy it, example rounds (match, round #, timestamp) for instant VOD checks. Clicking a card highlights its cluster; clicking a cluster highlights its card.
+5. **Scatter toggle** — every individual cast as a faint dot (audit view: "show me the raw evidence").
+6. **Layer/compare toggles** —
+   - *Multi-ability overlay:* trapwire + spycam + cage on the same map = the full sentinel "nest" view coaches actually prep against.
+   - *Player split:* primary sentinel vs anyone-else setups.
+   - *Patch/date sparkline:* is this setup new this patch or a season-long habit?
+   - *Self-scout compare:* Cloud9's own setups (team_id `79`, GC `3429`) side-by-side with the opponent's on the same map.
 
-### Quality rules (from supplement README)
-- MVP: include only `quality == "ok"`; show `gap_exceeded` in a toggle later.
-- `in_grid == False` casts (~8%): not in GRID feed — mostly between-round signature abilities. Exclude from headline %, keep available in raw drill-down.
-- **Low-rate series:** VCT Americas 2025 (Kickoff/Stage 1/Stage 2) movement sampled at 1 Hz instead of 5 Hz — positions are coarser. Note it in the methodology; optionally filter those events out for precision views.
+### Aggregation rules
 
-## 4. Build steps
+- Frequency = **rounds with ≥1 cast of the ability inside the cluster ÷ total rounds analysed** (valid sessions, that team+map+side). Multiple casts in a round count once per round.
+- Every number carries evidence: matches, rounds, casts, quality filter state.
+- Headline generator emits the Devpost-shaped sentence from the top cluster.
 
-### Phase 0 — Setup (Day 1 morning)
-- Python 3.14 (zstd built in: `from compression import zstd`) in PyCharm; fallback `pip install zstandard` on older Python. Stream files line-by-line — a single feed decompresses to up to ~1 GB, never load whole files into memory.
-- Confirm `STL_DATA_DIR` resolves and `val/series.csv` loads. Add `work/` (your local cache) to `.gitignore` — derived extracts must never be committed (license).
+## 5. Backend build (Python, local-first — FastAPI)
 
-### Phase 1 — Ability taxonomy from the data itself (Day 1)
-Don't hardcode agent kits from memory. Build the mapping empirically:
-1. Load `meta/rosters.csv` → `(game_id, player_id) → character_name`.
-2. Stream ~10 supplement files, group distinct `ability` IDs by agent.
-3. Classify each ability into: `placeable`, `recon`, `smoke`, `stall`, `flash`, `projectile`, `self`. Save as `taxonomy.json` in your repo (this is *your* code — committable).
-4. Sanity-check against known kits (e.g. Cypher → trapwire/spycam/cyber-cage/neural-theft; Astra → stars/nebula-dissipate/gravity-well/nova-pulse).
+Architecture decided: **Python 3.14 + FastAPI** serving the existing `frontend/` (single origin, `localhost:8000`). Judges clone the repo + data repo and run one command. Streaming single-pass extractors (**O(n)** per file, hash joins), per-series cache in gitignored `work/`.
 
-Cross-check counts: supplement `in_grid` rows per series should match GRID `player-used-ability` count for that series.
+### Phase 0 — Taxonomy builder (Day 1)
+1. Join `rosters.csv` `(game_id, player_id) → character_name`; stream ~10 supplements; list distinct ability IDs per agent.
+2. Apply §2 criteria; write `taxonomy.json` (agent → included placeable IDs) — hand-review the table, commit it (it's our code).
+3. Reconcile counts: supplement `in_grid` rows ≈ GRID `player-used-ability` count per sampled series.
 
-### Phase 2 — Ingest & cache (Day 1–2)
-- Write a streamer that, per series: reads `series.csv` row → streams supplement (positions) + GRID feed (envelope times, `player-used-ability` events, round starts, full-state map/bounds/sides).
-- Merge GRID partial states by ID into latest full state when you need round/side context; never treat missing fields in partial states as deletions. Handle `!` undo events (e.g. `series-!started-game` rollbacks: drop rolled-back `game_id`s).
-- Filter at ingest: `session_valid == True` games only (98 of 2,081 Val games are invalid), drop series `2855902` (empty/invalidated, no supplement).
-- Output a local cache (DuckDB or SQLite in `work/`, gitignored): one row per cast with `team_id, player_id, player_name, agent, ability, class, slot, map, patch, side, round_no, x, y, quality, est_x, est_y`. Cache per `series_id` so re-runs are instant. **Never commit this cache.**
+### Phase 1 — Extractor + cache (Day 1–2)
+Per series (from `series.csv`): stream supplement + GRID feed once.
+- Keep only placeable abilities (`taxonomy.json`), `quality == "ok"`, `in_grid == True`.
+- Round context from GRID: round number, freeze-end t0, side; map + `map.bounds` from full states. Merge partial states by ID; drop rolled-back games (`series-!started-game`); `session_valid` games only; skip `2855902`.
+- Cache row per cast in local DuckDB/SQLite `work/` (gitignored): `series_id, game_id, round_no, t_sec, team_id, player_id, player_name, agent, ability, map, patch, event, side, x, y, occurred_at`. Keyed by `series_id` — re-runs are O(1) lookups. **Never commit the cache.**
 
-### Phase 3 — Aggregation (Day 2)
-- Denominator discipline: frequency = **rounds with ≥1 cast in zone ÷ total rounds analyzed** for that filter set (e.g. opponent's defence rounds on that map). This is the "75/100 rounds" number judges want.
-- Bin positions over `map.bounds` into a grid (e.g. 48×36 cells) per map; optionally KDE-smooth for the pretty heatmap, always show raw counts on hover.
-- Precompute the headline insight generator: top zone per (team, map, side, ability) → `"Team X placed trapwire in Zone C7 on Haven defence in 62% of rounds (38/61 rounds, 4 matches)"`.
+### Phase 2 — Aggregation API (Day 2)
+`POST /api/utility` (payload already defined by the frontend) returns:
+```json
+{
+  "insight": "… headline sentence …",
+  "evidence": { "matches": 0, "rounds": 0, "casts": 0, "topZonePct": 0 },
+  "bounds": { "minX": 0, "minY": 0, "maxX": 0, "maxY": 0 },
+  "grid": { "cols": 48, "rows": 36, "values": [[…]] },
+  "setups": [ { "id": 1, "cx": 0.0, "cy": 0.0, "pct": 62, "roundsHit": 38, "roundsTotal": 61,
+               "casts": 41, "players": [{"name": "…", "casts": 0}], "examples": [{"seriesId": "…", "round": 0, "at": "…"}] } ],
+  "points": [[0.0, 0.0], …],
+  "antiStrat": "… coach-editable template seeded with top setup …"
+}
+```
+Clustering (DBSCAN) runs at query time over the filtered cached casts — cheap at this scale; grid binning for the heat layer.
 
-### Phase 4 — UI (Day 2–4)
-Recommended stack: **Streamlit + Plotly** (fastest to coach-friendly). PyCharm + DataGrip for the cache DB.
-- **Map canvas:** you have no map images in the data — plot on the `map.bounds` rectangle with site labels omitted, or draw a simple schematic. Normalize: `u = (x-min_x)/(max_x-min_x)`. Heatmap layer + scatter toggle for individual casts.
-- **Filters (all required by Devpost):** opponent team, map, player, agent, ability/class, side, patch, tournament/event, date range.
-- **Evidence chips** always visible: matches, rounds, casts, quality filter state.
-- **Drill-down list:** click a zone → table of example casts (match, round, player, timestamp) so a coach can VOD-check in seconds.
-- **Anti-strat card:** rule-based template per class, e.g. placeable-heavy zone → "Most-used trapwire zone vs our A-default. Suggested counter: [coach-editable text seeded with 'clear with recon/info before committing', plus the 3 most common trapwire coordinates]." Keep it coach-editable — honesty beats fake AI answers.
+### Phase 3 — Frontend wiring (Day 2–3)
+- FastAPI serves `frontend/`; `POST /api/pick-folder` opens the native OS dialog (tkinter / `osascript` on macOS) returning the true absolute path; `POST /api/validate-data` checks layout and can return real series/map counts.
+- Replace the utility page's seeded demo renderer with the API response: heat grid + setup pins/cards (bidirectional highlight) + scatter toggle + multi-ability overlay. Demo fallback stays for the cloud preview link.
 
-### Phase 5 — Self-scouting toggle (Day 4–5, the "next level" Devpost asks for)
-- Same pipeline, filter `team_id == 79` (**Cloud9**, 19 series / 45 games in meta) or `3429` (**Cloud9 GC**).
-- "Predictability" view: your own top zones shown side-by-side with opponent defaults on the same map.
+### Phase 4 — Self-scout + polish (Day 4–5)
+- Self-scout = same query with `team_id 79 / 3429`; compare mode overlays both teams' setups.
+- Verify 3 headline numbers by hand from raw files; test from a clean clone/venv (judge mindset); record demo.
 
-### Phase 6 — Polish & verification (Day 5–6)
-- Reconcile: every headline % must be reproducible from the cast table + round denominator. Spot-check 3 insights by hand against raw files.
-- Test with a fresh-clone mindset: `Data/` absent until the user sets `STL_DATA_DIR` (README instructions in your repo root).
-- Record the 3-minute demo (below).
+## 6. Demo script (3 minutes)
 
-## 5. Demo script (3 minutes, judge-shaped)
+1. (0:00) "Coaches scrub VODs for hours to find where the trapwire goes. This maps every setup from data."
+2. (0:20) Opponent + Haven + Defence + `trapwire` → Setup Map loads.
+3. (0:50) Read the headline insight + evidence chips; point at Setup #1 pin (62%).
+4. (1:30) Click Setup #1 card → cluster highlights → example rounds → "that's your VOD queue, deduplicated."
+5. (2:10) Toggle spycam overlay → the full nest appears. Flip patch filter → numbers update.
+6. (2:40) Self-scout: Cloud9's own most predictable setup.
 
-1. (0:00) "Coaches scrub VODs for hours to find where Cypher wire goes. This does it from data."
-2. (0:20) Pick opponent = a VCT Americas team, map = Haven, side = Defence, class = Placeable.
-3. (0:50) Show heatmap + headline insight sentence with evidence chips.
-4. (1:30) Switch ability → trapwire; click top zone → example rounds list.
-5. (2:10) Flip patch filter to latest patch → numbers update (proves dynamic filtering).
-6. (2:40) Self-scout toggle: Cloud9's own most predictable zone.
+## 7. JetBrains story
+- **PyCharm:** extractor, taxonomy builder, FastAPI app, tests.
+- **DataGrip:** inspect cache + meta joins while debugging denominators/clusters.
+- **Junie / Air:** scaffold streamer/API; review diffs. Keep `.idea/` committed.
 
-## 6. JetBrains story (judging criterion — real, not decorative)
-- **PyCharm:** primary IDE; zstd streaming, taxonomy builder, tests.
-- **DataGrip:** inspect the DuckDB/SQLite cache and `meta/` CSV joins while debugging denominators.
-- **Junie / JetBrains Air:** scaffold the streamer + taxonomy script; review diffs. Keep `.idea/` (and `.junie/` if created) committed as evidence — Devpost encourages this.
+## 8. Pitfalls checklist
+- ❌ Estimating landings for thrown/targeted abilities — out of scope by design (§1); never plot caster spots as if they were smoke/projectile locations.
+- ❌ Calling cast position the "exact device location" — it's the deployment zone; label it so.
+- ❌ Committing `.zst/.jsonl`/DB caches/CSV extracts (license) — pre-push `git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$'` must be empty.
+- ❌ Invalid sessions / rolled-back games in denominators; joining on names instead of IDs; loading whole feeds into memory.
 
-## 7. Pitfalls checklist
-- ❌ Committing any `.zst`, `.jsonl`, CSV extracts, or the `work/` DB — license violation (Data README: "Keep the data out of your project repo"). Run `git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$'` before every push.
-- ❌ Treating cast position as exact landing spot for projectiles — label estimates.
-- ❌ Counting invalid sessions / rolled-back games into denominators.
-- ❌ Joining on names — team/player names change; join on IDs (`meta/teams.csv` `other_names` exists for display).
-- ❌ Loading whole feeds into memory — stream.
-
-## 8. Definition of done (MVP)
-- [ ] Filters: team, map, side, agent, ability, patch all working.
-- [ ] At least one placeable-utility heatmap with a correct, evidence-backed headline insight.
-- [ ] Cast-level drill-down (click zone → VOD-checkable examples).
-- [ ] Self-scout toggle for Cloud9.
-- [ ] Public repo + LICENSE + 3-min demo video + methodology/tooling write-up (Devpost global requirements).
+## 9. Definition of done (MVP)
+- [ ] `taxonomy.json` built from data joins; placeable-only filtering everywhere.
+- [ ] Extractor + cache produce cast rows with round/side/map context.
+- [ ] `/api/utility` returns insight + evidence + grid + setup clusters + examples.
+- [ ] Setup Map wired: heat + pins + cards (click↔highlight) + scatter + overlay toggles.
+- [ ] Self-scout compare (Cloud9 / Cloud9 GC).
+- [ ] Clean-clone run test + 3-min demo video + methodology/tooling write-up.

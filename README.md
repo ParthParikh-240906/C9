@@ -25,10 +25,26 @@ export STL_DATA_DIR=/absolute/path/to/stl-hackathon-2026-grid-starter
 
 In this workspace the local (gitignored, never pushed) clone is `./Data`, already cleaned to Valorant-only: `val/` (857 series), `val-ability-supplements/` (856 series), `meta/` filtered to `title=val`.
 
+## Backend (Utility engine implemented — Operator/Scout are UI previews)
+
+Python + FastAPI, local-first: the backend serves the frontend and API from one origin (`localhost:8000`). It reads data only from your linked local clone — nothing is uploaded, and the GRID data is never committed (derived cache lives in gitignored `work/`).
+
+```bash
+# Python 3.14 recommended (built-in zstd); older versions work via the zstandard package in requirements
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt
+uvicorn backend.main:app --port 8000
+# open http://localhost:8000 → Choose Data Folder → Utility Engine → Run
+```
+
+Implemented endpoints: `POST /api/pick-folder` (native OS folder dialog), `POST /api/validate-data`, `POST /api/utility` (placeable setups: heat grid + clusters + evidence). Operator/Scout endpoints return demo-mode results in the UI until those engines land. Set `STL_DATA_DIR` to your data clone path to skip the folder picker.
+
 ## Tooling
 
 Built with JetBrains tools (**PyCharm** primary, **DataGrip** for meta/cache inspection, **Junie / JetBrains Air** for AI-assisted scaffolding) — see each `plan.md` for the per-project tooling story. Python 3.14 recommended (built-in zstd streaming).
 
 ## Status
 
-Planning phase: detailed `plan.md` build guides complete for all three projects. Implementation to follow per-folder.
+- **Frontend:** complete UI for the home page + all 3 tools (link to `frontend/`; serve via the backend above or any static server).
+- **Utility Placement & Ability Analysis Engine:** backend implemented (placeable-only taxonomy, streaming extractor + cache, `/api/utility` with setup clustering) and wired to the frontend.
+- **Operator Profiler / Automated Scouting Report:** UI complete, demo-mode results; backends next per their `plan.md` guides.

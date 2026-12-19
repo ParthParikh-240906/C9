@@ -165,7 +165,9 @@ C9.enforceGate = function () {
 C9.callBackend = async function (endpoint, payload) {
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(function () { ctrl.abort(); }, 1500);
+    // Long timeout: first run extracts (streams) whole series files server-side.
+    // When no backend is running, loopback connection-refused returns immediately anyway.
+    const t = setTimeout(function () { ctrl.abort(); }, 180000);
     const res = await fetch(C9.apiBase + endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -200,6 +202,43 @@ C9.validateRequired = function (requiredIds) {
   });
   if (firstBad) { firstBad.focus(); firstBad.scrollIntoView({ behavior: "smooth", block: "center" }); }
   return !firstBad;
+};
+
+/* Progress that starts immediately and finishes when the real request resolves. */
+C9.beginProgress = function (btn, progressEl) {
+  const steps = [
+    "Verifying data folder layout…",
+    "Streaming series files (single pass)…",
+    "Joining rosters / meta tables…",
+    "Aggregating rounds & zones…",
+    "Building coach view…",
+  ];
+  btn.disabled = true;
+  const bar = progressEl.querySelector("i");
+  const txt = progressEl.querySelector(".step-txt");
+  progressEl.classList.add("show");
+  let i = 0;
+  bar.style.width = "5%";
+  txt.textContent = steps[0];
+  const tick = setInterval(function () {
+    i = (i + 1) % steps.length;
+    txt.textContent = steps[i];
+    const w = parseFloat(bar.style.width || "5");
+    bar.style.width = Math.min(92, w + 3) + "%";
+  }, 900);
+  return {
+    finish: function (done) {
+      clearInterval(tick);
+      bar.style.width = "100%";
+      txt.textContent = "Done.";
+      setTimeout(function () {
+        progressEl.classList.remove("show");
+        btn.disabled = false;
+        bar.style.width = "0%";
+        if (done) done();
+      }, 320);
+    },
+  };
 };
 
 /* Fake-but-honest progress sequence while "backend" runs (also used for demo). */
@@ -357,3 +396,93 @@ C9.initFolderPickers = function () {
   });
 };
 document.addEventListener("DOMContentLoaded", C9.initFolderPickers);
+
+/* Real-backend heatmap: draw a values grid (rows x cols counts) + optional setup pins.
+   setups: [{id, rank, cx, cy (0..1 fractions), pct}] — pin click handled by caller
+   via canvas._setupPts ([{id,x,y}] in CSS pixels).
+   opts: { transparent: skip base fill/site blocks (minimap image underneath),
+           fitStage: size canvas to its laid-out box instead of rows/cols aspect,
+           smooth: render soft radial heat glow instead of sharp grid blocks,
+           showHeat: false hides the density layer (default true),
+           drawPins: false skips canvas pins when SVG renders interactive pins } */
+C9.drawHeatGrid = function (canvas, grid, setups, selectedId, opts) {
+  opts = opts || {};
+  const rows = grid.length, cols = grid[0] ? grid[0].length : 0;
+  if (!cols || !rows) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = canvas.clientWidth || 640;
+  const H = opts.fitStage ? (canvas.clientHeight || Math.round(W * rows / cols)) : Math.round(W * rows / cols);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  if (!opts.fitStage) canvas.style.height = H + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  let max = 1;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) max = Math.max(max, grid[y][x]);
+  if (!opts.transparent) { ctx.fillStyle = "#101c27"; ctx.fillRect(0, 0, W, H); }
+  const cw = W / cols, ch = H / rows;
+  if (opts.showHeat !== false) {
+    if (opts.smooth) {
+      const rad = Math.max(cw, ch) * 1.85;
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const v = grid[y][x];
+        if (!v) continue;
+        const t = Math.pow(v / max, 0.72);
+        const cx = (x + 0.5) * cw, cy = (y + 0.5) * ch;
+        const a = Math.min(0.62, 0.14 + t * 0.48);
+        const rgb = t < 0.35 ? "255,140,66" : t < 0.7 ? "255,70,85" : "255,214,64";
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        g.addColorStop(0, "rgba(" + rgb + "," + a + ")");
+        g.addColorStop(0.55, "rgba(" + rgb + "," + (a * 0.45) + ")");
+        g.addColorStop(1, "rgba(" + rgb + ",0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const v = grid[y][x];
+        if (!v) continue;
+        const t = v / max;
+        const a = Math.min(0.92, 0.18 + t * 0.78);
+        ctx.fillStyle = t < 0.35 ? "rgba(255,140,66," + a + ")" : t < 0.7 ? "rgba(255,70,85," + a + ")" : "rgba(255,214,64," + a + ")";
+        ctx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+      }
+    }
+  }
+  if (opts.points && opts.points.length) {
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    opts.points.forEach(function (p) { ctx.fillRect(p[0] * W - 1, p[1] * H - 1, 2, 2); });
+  }
+  if (!opts.transparent) {
+    ctx.fillStyle = "rgba(236,232,225,.05)";
+    ctx.fillRect(W * 0.04, H * 0.08, W * 0.2, H * 0.3);
+    ctx.fillRect(W * 0.76, H * 0.62, W * 0.2, H * 0.3);
+    ctx.fillStyle = "rgba(236,232,225,.55)";
+    ctx.font = "700 15px 'Barlow Condensed',sans-serif";
+    ctx.fillText("A", W * 0.125, H * 0.26); ctx.fillText("B", W * 0.845, H * 0.79);
+    ctx.fillText("MID", W * 0.47, H * 0.52);
+  }
+  canvas._setupPts = [];
+  if (opts.drawPins === false) return;
+  (setups || []).forEach(function (s) {
+    const x = s.cx * W, y = s.cy * H, sel = s.id === selectedId;
+    const r = sel ? 17 : 12;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = sel ? "#ff4655" : "#0f1923"; ctx.fill();
+    ctx.lineWidth = sel ? 3 : 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 " + (sel ? 15 : 13) + "px 'Barlow Condensed',sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(s.rank), x, y + 1);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    const label = Math.round(s.pct) + "%";
+    ctx.font = "600 12px 'Barlow',sans-serif";
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(11,20,29,.85)";
+    ctx.fillRect(x + r + 4, y - 9, tw + 10, 18);
+    ctx.fillStyle = "#ffd7da";
+    ctx.fillText(label, x + r + 9, y + 4);
+    canvas._setupPts.push({ id: s.id, x: x, y: y });
+  });
+};

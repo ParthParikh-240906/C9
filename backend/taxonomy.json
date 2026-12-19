@@ -1,0 +1,13 @@
+{
+  "include": [
+    "trapwire",
+    "spycam",
+    "cyber-cage",
+    "alarmbot",
+    "turret",
+    "trademark",
+    "shear",
+    "toxic-screen",
+    "sonic-sensor"
+  ]
+}
