@@ -108,11 +108,14 @@ def load_index(data_dir):
             games_by_series[r["series_id"]].append(r)
 
     rosters = {}              # (game_id, player_id) -> row
+    comp_agents = defaultdict(set)  # (game_id, team_id) -> {agent names} (team comp that game)
     with open(data_dir / "meta" / "rosters.csv", newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             if r.get("title") and r["title"] != "val":
                 continue
             rosters[(r["game_id"], r["player_id"])] = r
+            if r.get("character_name"):
+                comp_agents[(r["game_id"], r["team_id"])].add(r["character_name"])
 
     teams = []
     with open(data_dir / "meta" / "teams.csv", newline="", encoding="utf-8") as f:
@@ -131,6 +134,7 @@ def load_index(data_dir):
         "valid_games": valid_games,
         "games_by_series": dict(games_by_series),
         "rosters": rosters,
+        "comps": {k: tuple(sorted(v)) for k, v in comp_agents.items()},
         "teams": teams,
         "players": players,
     }
@@ -604,7 +608,7 @@ def aggregate_utility(store, index, data_dir, payload):
         s["rank"] = rank
 
     passing = [s for s in setups if s["roundsHit"] >= min_rounds]
-    shown = passing if passing else setups
+    shown = (passing if passing else setups)[:5]
 
     # square heat grid (counts per cell, exact minimap UV space)
     grid = [[0] * GRID_COLS for _ in range(GRID_ROWS)]
@@ -623,22 +627,45 @@ def aggregate_utility(store, index, data_dir, payload):
         zone_bit = f" ({top['zoneName']})" if top.get("zoneName") else ""
         top_ab = top.get("ability") or ability_label
         insight = (
-            f"{team_name} deployed {top_ab} most often in Setup #{top['rank']}{zone_bit} "
+            f"{team_name} deployed {top_ab} most often in Strategy #{top['rank']}{zone_bit} "
             f"on {map_name.capitalize()} ({side_label}) — present in {top['pct']}% of rounds "
             f"({top['roundsHit']}/{total_rounds} rounds, {matches} matches)."
         )
         anti = (
-            f"Suggested response (coach-editable): clear Setup #{top['rank']}{zone_bit} ({top_ab}) "
+            f"Suggested response (coach-editable): clear Strategy #{top['rank']}{zone_bit} ({top_ab}) "
             f"with info utility before committing — {team_name} re-uses this deployment zone in "
             f"{top['pct']}% of {side_label} rounds on {map_name}. "
             f"Default pressure elsewhere first, then take the setup with a double-entry; keep a flash/recon charge for the re-clear."
         )
     else:
         insight = (
-            f"No repeated {ability_label} setups found for {team_name} on {map_name.capitalize()} "
+            f"No repeated {ability_label} strategies found for {team_name} on {map_name.capitalize()} "
             f"({side_label}) across {total_rounds} rounds — casts are diffuse or sample is small."
         )
-        anti = "No dominant setup to punish — expect reactive/set-round utility; play for info before executing."
+        anti = "No dominant strategy to punish — expect reactive/set-round utility; play for info before executing."
+
+    # per-match summary for the in-result match filter (comp per game from rosters)
+    _team_names = {t_["team_id"]: t_.get("name", t_["team_id"]) for t_ in index["teams"]}
+    _match_map = {}
+    for r in rows:
+        _k = (r["game_id"], r["team_id"])
+        _e = _match_map.setdefault(_k, {"seriesId": r["series_id"], "casts": 0, "rounds": set()})
+        _e["casts"] += 1
+        _e["rounds"].add(r["round_no"])
+    matches_summary = []
+    for (_gid, _tid), _e in _match_map.items():
+        _grow = index["valid_games"].get(_gid, {})
+        _other = _grow.get("team2_id") if _grow.get("team1_id") == _tid else _grow.get("team1_id")
+        _srow = index["series_by_id"].get(_e["seriesId"], {})
+        matches_summary.append({
+            "gameId": _gid, "seriesId": _e["seriesId"],
+            "scheduledStart": _srow.get("scheduled_start", ""),
+            "event": _srow.get("event", ""),
+            "opponent": _team_names.get(_other, _other or ""),
+            "comp": list(index["comps"].get((_gid, _tid), ())),
+            "casts": _e["casts"], "roundsHit": len(_e["rounds"]),
+        })
+    matches_summary.sort(key=lambda m: m["scheduledStart"], reverse=True)
 
     return {
         "ok": True,
@@ -647,7 +674,7 @@ def aggregate_utility(store, index, data_dir, payload):
         "antiStrat": anti,
         "evidence": {
             "matches": matches, "rounds": total_rounds, "casts": len(rows),
-            "setups": len(setups), "topZonePct": top["pct"] if top else 0,
+            "topZonePct": top["pct"] if top else 0,
             "map": map_name, "side": side_label,
             "teamIds": sorted(team_ids), "candidateSeries": len(cand_series),
             "extractedNow": len(extracted_now),
@@ -659,6 +686,7 @@ def aggregate_utility(store, index, data_dir, payload):
         "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "values": grid},
         "setups": shown,
         "allSetups": setups,
+        "matches": matches_summary,
         # per-cast aligned points + reconstructed tactical shape
         "points": [
             {
@@ -667,6 +695,7 @@ def aggregate_utility(store, index, data_dir, payload):
                 "casterV": shapes[i].get("casterV", shapes[i]["v"]),
                 "x": rows[i]["x"], "y": rows[i]["y"],
                 "ability": rows[i]["ability"], "player": rows[i]["player_name"],
+                "agent": rows[i]["agent"], "gameId": rows[i]["game_id"],
                 "round": rows[i]["round_no"], "seriesId": rows[i]["series_id"],
                 "at": rows[i]["occurred_at"], "setupId": cast_setup_id[i],
                 "shape": shapes[i],

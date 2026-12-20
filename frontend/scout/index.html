@@ -61,7 +61,8 @@
     <div class="filters-grid">
       <div class="field">
         <label for="fTeam">Opponent team <span class="req">*</span></label>
-        <select id="fTeam">
+        <input type="search" class="team-search" data-team-search="fTeam" placeholder="Search teams… type to filter (e.g. sen, loud, cloud)" aria-label="Search teams">
+        <select id="fTeam" data-team-select>
           <option value="">Select opponent…</option>
           <option>Sentinels</option><option>G2 Esports</option><option>Leviatan</option><option>FlyQuest Red</option>
           <option>Team Liquid Visa</option><option>Made In Brazil</option><option>Ghost Gaming</option>
@@ -150,6 +151,7 @@
   </footer>
 </main>
 
+<script src="../js/teams.js"></script>
 <script src="../js/shared.js"></script>
 <script src="scout.js"></script>
 </body>

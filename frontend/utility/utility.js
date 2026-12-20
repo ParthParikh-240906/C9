@@ -200,54 +200,67 @@
       addIconBadge(g, x1, y1, endR, ability, col, opts.selected);
       addIconBadge(g, x2, y2, endR, ability, col, opts.selected);
     } else if (kind === "toxic-screen") {
-      var sx1 = shape.u1 * 1000, sy1 = shape.v1 * 1000;
-      var sx2 = shape.u2 * 1000, sy2 = shape.v2 * 1000;
-      var slen = Math.hypot(sx2 - sx1, sy2 - sy1) || 1;
-      var sdx = (sx2 - sx1) / slen, sdy = (sy2 - sy1) / slen;
-      // Wide invisible hit target
-      g.appendChild(svgEl("line", {
-        x1: sx1, y1: sy1, x2: sx2, y2: sy2,
-        stroke: "transparent", "stroke-width": 18,
-      }));
-      // Outer emerald wall glow
-      g.appendChild(svgEl("line", {
-        x1: sx1, y1: sy1, x2: sx2, y2: sy2,
-        stroke: col, "stroke-width": opts.selected ? 15 : 11,
-        "stroke-opacity": opts.selected ? 0.32 : 0.2, "stroke-linecap": "round",
-      }));
-      // Single continuous wall line
-      g.appendChild(svgEl("line", {
-        x1: sx1, y1: sy1, x2: sx2, y2: sy2,
-        stroke: col, "stroke-width": opts.selected ? 5.2 : 4,
-        "stroke-opacity": 0.94, "stroke-linecap": "round",
-      }));
-      // Bright toxic-mint inner core
-      g.appendChild(svgEl("line", {
-        x1: sx1, y1: sy1, x2: sx2, y2: sy2,
-        stroke: "#c8ffe2", "stroke-width": 1.4, "stroke-opacity": 0.9,
-      }));
-      // Evenly spaced gas-emitter nodes along the single straight line
-      if (!opts.isRaw) {
-        var step = 38;
-        for (var d = step; d < slen - 14; d += step) {
-          g.appendChild(svgEl("circle", {
-            cx: sx1 + sdx * d, cy: sy1 + sdy * d, r: 2.5,
-            fill: "#0b141d", stroke: "#c8ffe2", "stroke-width": 1.2,
+      var segs = (shape.segments && shape.segments.length)
+        ? shape.segments : [[shape.u1, shape.v1, shape.u2, shape.v2]];
+      var prevEnd = null;
+      segs.forEach(function (seg, si) {
+        var sx1 = seg[0] * 1000, sy1 = seg[1] * 1000;
+        var sx2 = seg[2] * 1000, sy2 = seg[3] * 1000;
+        var slen = Math.hypot(sx2 - sx1, sy2 - sy1) || 1;
+        var sdx = (sx2 - sx1) / slen, sdy = (sy2 - sy1) / slen;
+        if (prevEnd) {
+          // Teleporter jump: dashed connector between portal entry and exit segments
+          g.appendChild(svgEl("line", {
+            x1: prevEnd[0], y1: prevEnd[1], x2: sx1, y2: sy1,
+            stroke: "#9fb3c8", "stroke-width": 2, "stroke-dasharray": "5 5", "stroke-opacity": 0.75,
+          }));
+          [prevEnd, [sx1, sy1]].forEach(function (pt) {
+            g.appendChild(svgEl("circle", {
+              cx: pt[0], cy: pt[1], r: 4, fill: "#0b141d", stroke: "#9fb3c8", "stroke-width": 1.6,
+            }));
+          });
+        }
+        g.appendChild(svgEl("line", {
+          x1: sx1, y1: sy1, x2: sx2, y2: sy2,
+          stroke: "transparent", "stroke-width": 18,
+        }));
+        g.appendChild(svgEl("line", {
+          x1: sx1, y1: sy1, x2: sx2, y2: sy2,
+          stroke: col, "stroke-width": opts.selected ? 15 : 11,
+          "stroke-opacity": opts.selected ? 0.32 : 0.2, "stroke-linecap": "round",
+        }));
+        g.appendChild(svgEl("line", {
+          x1: sx1, y1: sy1, x2: sx2, y2: sy2,
+          stroke: col, "stroke-width": opts.selected ? 5.2 : 4,
+          "stroke-opacity": 0.94, "stroke-linecap": "round",
+        }));
+        g.appendChild(svgEl("line", {
+          x1: sx1, y1: sy1, x2: sx2, y2: sy2,
+          stroke: "#c8ffe2", "stroke-width": 1.4, "stroke-opacity": 0.9,
+        }));
+        if (!opts.isRaw) {
+          var step = 38;
+          for (var d = step; d < slen - 14; d += step) {
+            g.appendChild(svgEl("circle", {
+              cx: sx1 + sdx * d, cy: sy1 + sdy * d, r: 2.5,
+              fill: "#0b141d", stroke: "#c8ffe2", "stroke-width": 1.2,
+            }));
+          }
+        }
+        if (si === segs.length - 1) {
+          var ax = sx2 - sdx * 10, ay = sy2 - sdy * 10;
+          var px = -sdy * 6, py = sdx * 6;
+          g.appendChild(svgEl("polyline", {
+            points: (ax + px).toFixed(1) + "," + (ay + py).toFixed(1) + " " +
+              sx2.toFixed(1) + "," + sy2.toFixed(1) + " " +
+              (ax - px).toFixed(1) + "," + (ay - py).toFixed(1),
+            fill: "none", stroke: "#c8ffe2", "stroke-width": 2,
+            "stroke-linecap": "round", "stroke-linejoin": "round",
           }));
         }
-      }
-      // Subtle directional chevron at the far end of the wall
-      var ax = sx2 - sdx * 10, ay = sy2 - sdy * 10;
-      var px = -sdy * 6, py = sdx * 6;
-      g.appendChild(svgEl("polyline", {
-        points: (ax + px).toFixed(1) + "," + (ay + py).toFixed(1) + " " +
-          sx2.toFixed(1) + "," + sy2.toFixed(1) + " " +
-          (ax - px).toFixed(1) + "," + (ay - py).toFixed(1),
-        fill: "none", stroke: "#c8ffe2", "stroke-width": 2,
-        "stroke-linecap": "round", "stroke-linejoin": "round",
-      }));
-      // Viper Toxic Screen logo mounted at emitter start
-      addIconBadge(g, sx1, sy1, baseR, ability, col, opts.selected);
+        if (si === 0) addIconBadge(g, sx1, sy1, baseR, ability, col, opts.selected);
+        prevEnd = [sx2, sy2];
+      });
     } else if (kind === "wall-trap") {
       // Vyse Shear: metallic violet wall-to-wall barrier + center Shear logo
       var wx1 = shape.u1 * 1000, wy1 = shape.v1 * 1000;
@@ -431,8 +444,7 @@
     if (shape.kind === "tripwire" && shape.lengthM) return shape.lengthM + " m wall-to-wall wire";
     if (shape.kind === "toxic-screen" && shape.lengthM) return shape.lengthM + " m emitter wall";
     if (shape.kind === "wall-trap" && shape.lengthM) return shape.lengthM + " m metal wall trap";
-    if (shape.kind === "cone") return (shape.coneDeg || 100) + "° vision cone";
-    if (shape.kind === "wall-cone") return "wall-mounted · " + (shape.coneDeg || 95) + "° FOV";
+    if (shape.kind === "point") return "device placement (facing not in data)";
     if (shape.kind === "wall-zone" && shape.lengthM) return shape.lengthM + " m sound detection zone";
     if (shape.kind === "radius" && shape.radiusM) return shape.radiusM + " m radius";
     return "deployment zone";
@@ -440,6 +452,55 @@
 
   /* ---------- shared map-stage renderer (real + demo) ---------- */
   var stageState = null;
+
+  /* Map zoom/pan: scale+translate the inner layer (image, heat, shapes, labels
+     all move together). Buttons + drag-to-pan when zoomed + Ctrl-wheel + dblclick. */
+  var mapZoom = { scale: 1, x: 0, y: 0 };
+  function applyMapZoom() {
+    var inner = document.getElementById("mapZoomInner");
+    var stage = document.getElementById("mapStage");
+    if (!inner) return;
+    inner.style.transform = "translate(" + mapZoom.x + "px," + mapZoom.y + "px) scale(" + mapZoom.scale + ")";
+    if (stage) stage.style.cursor = mapZoom.scale > 1 ? "grab" : "";
+    var lbl = document.getElementById("zoomLevel");
+    if (lbl) lbl.textContent = Math.round(mapZoom.scale * 100) + "%";
+  }
+  function setMapZoom(s) {
+    mapZoom.scale = Math.min(4, Math.max(1, s));
+    if (mapZoom.scale === 1) { mapZoom.x = 0; mapZoom.y = 0; }
+    applyMapZoom();
+  }
+  function resetMapZoom() { mapZoom.scale = 1; mapZoom.x = 0; mapZoom.y = 0; applyMapZoom(); }
+  (function wireMapZoom() {
+    var stage = document.getElementById("mapStage");
+    if (!stage) return;
+    var zin = document.getElementById("zoomInBtn"), zout = document.getElementById("zoomOutBtn"), zreset = document.getElementById("zoomResetBtn");
+    if (zin) zin.addEventListener("click", function () { setMapZoom(mapZoom.scale * 1.3); });
+    if (zout) zout.addEventListener("click", function () { setMapZoom(mapZoom.scale / 1.3); });
+    if (zreset) zreset.addEventListener("click", resetMapZoom);
+    stage.addEventListener("dblclick", function () { if (mapZoom.scale > 1) resetMapZoom(); else setMapZoom(2); });
+    stage.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setMapZoom(mapZoom.scale * (e.deltaY < 0 ? 1.12 : 1 / 1.12));
+    }, { passive: false });
+    var drag = null;
+    stage.addEventListener("pointerdown", function (e) {
+      if (mapZoom.scale <= 1 || e.target.closest(".map-zoom-controls") || e.target.closest("button")) return;
+      drag = { x: e.clientX, y: e.clientY, ox: mapZoom.x, oy: mapZoom.y };
+      stage.setPointerCapture(e.pointerId);
+      stage.style.cursor = "grabbing";
+    });
+    stage.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      mapZoom.x = drag.ox + (e.clientX - drag.x);
+      mapZoom.y = drag.oy + (e.clientY - drag.y);
+      applyMapZoom();
+    });
+    function endDrag() { drag = null; applyMapZoom(); }
+    stage.addEventListener("pointerup", endDrag);
+    stage.addEventListener("pointercancel", endDrag);
+  })();
 
   function renderStage(opts) {
     // opts: {map, mapLabels, grid, setups, allSetups, points, defaultAbility}
@@ -459,14 +520,18 @@
 
     var setups = opts.setups || [];
     var allSetups = opts.allSetups || setups;
+    var matchesList = opts.matches || [];
+    var matchFilter = null;   // gameId or null = all matches
+    var agentFilter = null;   // agent slug or null = all agents present
     var points = opts.points || [];
     var mapLabels = opts.mapLabels || [];
     var selected = setups.length ? setups[0].id : null;
     var activeAbility = opts.defaultAbility || "all";
     var viewMode = setups.length ? "clusters" : "raw"; // default: Setup clusters first
-    var showHeat = true;
+    var showHeat = false; // density heat off by default; toggle in the map toolbar
     var showLabels = true;
     var imgOk = false;
+    resetMapZoom();
 
     // Official Valorant-API minimaps are exact 1024x1024 squares (|xM| == |yM|).
     stage.style.aspectRatio = "1 / 1";
@@ -529,12 +594,20 @@
     if (activeAbility !== "all" && present.indexOf(activeAbility) === -1) activeAbility = "all";
 
     function filteredPoints() {
-      return activeAbility === "all"
+      var pts = activeAbility === "all"
         ? points
         : points.filter(function (pt) { return pt.ability === activeAbility; });
+      if (agentFilter) {
+        pts = pts.filter(function (pt) { return pt.agent === agentFilter; });
+      }
+      if (matchFilter) {
+        pts = pts.filter(function (pt) { return pt.gameId === matchFilter; });
+      }
+      return pts;
     }
 
     function visibleClusterSetups() {
+      if (matchFilter || agentFilter) return []; // match/agent mode: raw shapes for that slice only
       if (activeAbility === "all") return setups;
       var inShown = setups.filter(function (s) { return s.ability === activeAbility; });
       if (inShown.length) return inShown;
@@ -584,7 +657,7 @@
             var ab = s.ability || activeAbility || "trapwire";
             var sh = s.shape || { kind: "point", u: s.cx, v: s.cy };
             var who = (s.players || []).slice(0, 2).map(function (pl) { return pl.name; }).join(", ");
-            var title = "Setup #" + s.rank + " · " + label(ab) + (s.zoneName ? " (" + s.zoneName + ")" : "");
+            var title = "Strategy #" + s.rank + " · " + label(ab) + (s.zoneName ? " (" + s.zoneName + ")" : "");
             var meta = Math.round(s.pct) + "% (" + s.roundsHit + "/" + s.roundsTotal + " rds · " +
               s.casts + " casts) · " + shapeMetricText(sh) + (who ? " · " + who : "");
             var handlers = {
@@ -607,7 +680,7 @@
             }
           });
           var pinNote = list.length > pinLimit ? " (badges on top " + pinLimit + " — hover any shape)" : "";
-          note.textContent = "Showing " + list.length + " setup cluster" + (list.length === 1 ? "" : "s") +
+          note.textContent = "Showing " + list.length + " ability strateg" + (list.length === 1 ? "y" : "ies") +
             (activeAbility !== "all" ? " · " + label(activeAbility) : " · all placeable") + pinNote;
           return;
         }
@@ -670,6 +743,62 @@
       present.forEach(function (a) { chipsBox.appendChild(mkChip(a, label(a), a, counts[a])); });
     }
 
+    function mkFilterChip(box, active, labelText, n, onClick) {
+      var b = el("button", "abl-chip" + (active ? " active" : ""));
+      b.type = "button";
+      b.appendChild(document.createTextNode(labelText));
+      b.appendChild(el("span", "n", String(n)));
+      b.addEventListener("click", onClick);
+      box.appendChild(b);
+    }
+
+    function updateMatchInfo() {
+      var info = document.getElementById("matchCompInfo");
+      if (!info) return;
+      if (!matchFilter) { info.style.display = "none"; info.textContent = ""; return; }
+      var m = null;
+      matchesList.forEach(function (x) { if (x.gameId === matchFilter) m = x; });
+      if (!m) { info.style.display = "none"; return; }
+      info.style.display = "";
+      info.textContent = "Match vs " + (m.opponent || "?") + " · series " + m.seriesId +
+        " · comp: " + (m.comp || []).join(", ");
+    }
+
+    function renderMatchChips() {
+      var box = document.getElementById("matchChips");
+      if (!box) return;
+      box.innerHTML = "";
+      mkFilterChip(box, !matchFilter, "All matches", points.length, function () {
+        matchFilter = null; renderMatchChips(); renderUtilities(); updateMatchInfo();
+      });
+      matchesList.forEach(function (m) {
+        var d = new Date(m.scheduledStart);
+        var dateStr = isNaN(d) ? m.seriesId : fmtWhen(m.scheduledStart).split(",")[0];
+        mkFilterChip(box, matchFilter === m.gameId,
+          dateStr + " vs " + (m.opponent || "?"), m.casts, function () {
+            matchFilter = m.gameId; renderMatchChips(); renderUtilities(); updateMatchInfo();
+          });
+      });
+    }
+
+    function renderAgentChips() {
+      var box = document.getElementById("agentChips");
+      if (!box) return;
+      box.innerHTML = "";
+      var counts = {};
+      points.forEach(function (pt) { if (pt.agent) counts[pt.agent] = (counts[pt.agent] || 0) + 1; });
+      var agents = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+      if (agentFilter && agents.indexOf(agentFilter) === -1) agentFilter = null;
+      mkFilterChip(box, !agentFilter, "All agents", points.length, function () {
+        agentFilter = null; renderAgentChips(); renderUtilities();
+      });
+      agents.forEach(function (ag) {
+        mkFilterChip(box, agentFilter === ag, ag.charAt(0).toUpperCase() + ag.slice(1), counts[ag], function () {
+          agentFilter = ag; renderAgentChips(); renderUtilities();
+        });
+      });
+    }
+
     function drawHeat() {
       C9.drawHeatGrid(canvas, opts.grid, setups, selected, {
         transparent: imgOk, fitStage: true, smooth: true,
@@ -688,7 +817,7 @@
     var cardsBox = document.getElementById("setupCards");
     cardsBox.innerHTML = "";
     if (!setups.length) {
-      cardsBox.appendChild(el("p", "hint", "No repeated setups (clusters) in this slice — deployments are diffuse. Individual tactical shapes are shown on the map."));
+      cardsBox.appendChild(el("p", "hint", "No repeated ability strategies (clusters) in this slice — deployments are diffuse. Individual tactical shapes are shown on the map."));
     }
     setups.forEach(function (s) {
       var card = el("div", "setup-card" + (s.id === selected ? " selected" : ""));
@@ -702,7 +831,7 @@
         h.appendChild(ico);
       }
       h.appendChild(document.createTextNode(
-        "Setup #" + s.rank + (s.ability ? " · " + label(s.ability) : "")
+        "Strategy #" + s.rank + (s.ability ? " · " + label(s.ability) : "")
       ));
       if (s.zoneName) {
         h.appendChild(el("span", "zone-tag", s.zoneName));
@@ -742,16 +871,18 @@
       return parts.join(" · ");
     }
 
-    document.getElementById("zoneBars").innerHTML = setups.slice(0, 10).map(function (s) {
+    document.getElementById("zoneBars").innerHTML = setups.slice(0, 5).map(function (s) {
       return '<div class="bar-row"><span>' + shortSetupLabel(s) + '</span><div class="track"><div class="fill" style="width:' +
         Math.min(100, s.pct) + '%"></div></div><span class="val">' + Math.round(s.pct) + "%</span></div>";
     }).join("");
-    document.getElementById("zoneTable").innerHTML = setups.slice(0, 12).map(function (s) {
+    document.getElementById("zoneTable").innerHTML = setups.slice(0, 5).map(function (s) {
       return "<tr><td>" + shortSetupLabel(s) + "</td><td>" + s.roundsHit + "</td><td>" +
         Math.round(s.pct) + "%</td><td>" + s.casts + "</td></tr>";
     }).join("");
 
     renderChips();
+    renderMatchChips();
+    renderAgentChips();
     renderUtilities();
 
     var res = document.getElementById("results");
@@ -763,26 +894,53 @@
     stageState = { onResize: onResize };
   }
 
+  function renderSummary(topSetups) {
+    var list = document.getElementById("summaryList");
+    if (!list) return;
+    list.innerHTML = "";
+    var top = (topSetups || []).slice(0, 2);
+    if (!top.length) {
+      list.appendChild(el("li", null, "No repeated ability strategies in this slice."));
+      return;
+    }
+    top.forEach(function (s, i) {
+      var li = document.createElement("li");
+      li.appendChild(document.createTextNode(
+        "#" + (i + 1) + " · " + label(s.ability) + (s.zoneName ? " — " + s.zoneName : "") + " — seen in "));
+      var b = document.createElement("b");
+      b.textContent = Math.round(s.pct) + "% of rounds";
+      li.appendChild(b);
+      li.appendChild(document.createTextNode(" (" + s.roundsHit + "/" + s.roundsTotal + " rounds)."));
+      list.appendChild(li);
+    });
+  }
+
   function renderReal(p, resp) {
     document.getElementById("demoBadge").style.display = "none";
-    document.getElementById("insightText").textContent = resp.insight;
     var ev = resp.evidence || {};
     document.getElementById("evidenceChips").innerHTML =
       chip(ev.matches, "matches analyzed") + chip(ev.rounds, "rounds") +
-      chip(ev.casts, "deployments counted") + chip(ev.setups, "setups found") +
-      chip((ev.topZonePct || 0) + "%", "top-setup round rate");
-    document.getElementById("antiStratText").textContent = resp.antiStrat || "";
+      chip(ev.casts, "deployments counted") + chip(ev.setups, "ability strategies found") +
+      chip((ev.topZonePct || 0) + "%", "top-strategy round rate");
+    renderSummary(resp.setups || []);
     renderStage({
       map: (ev.map || p.map),
       mapLabels: resp.mapLabels || [],
       grid: resp.grid.values,
       setups: resp.setups || [],
       allSetups: resp.allSetups || resp.setups || [],
+      matches: resp.matches || [],
       points: resp.points || [],
       defaultAbility: p.ability !== "all" ? p.ability : "all",
     });
     document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
   }
+
+  var DEMO_AGENT = {
+    trapwire: "cypher", spycam: "cypher", "cyber-cage": "cypher",
+    alarmbot: "killjoy", turret: "killjoy", trademark: "chamber",
+    shear: "vyse", "toxic-screen": "viper", "sonic-sensor": "deadlock",
+  };
 
   function makeDemoShape(ab, x, y, rnd) {
     var ang = rnd() * Math.PI * 2;
@@ -815,15 +973,13 @@
       };
     }
     if (ab === "turret" || ab === "spycam") {
-      return {
-        kind: ab === "turret" ? "cone" : "wall-cone",
-        u: x, v: y, du: dx, dv: dy,
-        coneDeg: ab === "turret" ? 100 : 95,
-        rangeUv: ab === "turret" ? 0.082 : 0.072,
-      };
+      // No facing cone: device orientation is not in the data (caster aim at
+      // placement time is not the camera/turret facing). Point marker only.
+      return { kind: "point", u: x, v: y };
     }
     if (ab === "sonic-sensor") {
-      return { kind: "wall-zone", u: x, v: y, du: dx, dv: dy, lengthUv: 0.055, widthUv: 0.028, lengthM: 7.2 };
+      // No detection-zone rectangle: facing/extent aren't verifiable from the data.
+      return { kind: "point", u: x, v: y };
     }
     var rM = ab === "trademark" ? 10.0 : (ab === "alarmbot" ? 7.0 : 4.5);
     return { kind: "radius", u: x, v: y, radiusUv: rM * 0.0075, radiusM: rM };
@@ -840,14 +996,9 @@
     var agentLabel = p.agent !== "all" ? " (" + p.agent + ")" : "";
 
     document.getElementById("demoBadge").style.display = isDemo ? "" : "none";
-    document.getElementById("insightText").innerHTML =
-      "<b>" + p.team + "</b> uses <b>" + abilityLabel + "</b>" + agentLabel +
-      " most often in its top setup on <b>" + p.map.charAt(0).toUpperCase() + p.map.slice(1) +
-      "</b> (" + p.side + ") — present in <b>" + topPct + "% of rounds</b> (" +
-      Math.round(rounds * topPct / 100) + "/" + rounds + " rounds).";
     document.getElementById("evidenceChips").innerHTML =
       chip(matches, "matches analyzed") + chip(rounds, "rounds") + chip(casts, "deployments counted") +
-      chip(topPct + "%", "top-setup round rate") + chip(p.patch === "all" ? "All patches" : "Patch " + p.patch, "patch filter");
+      chip(topPct + "%", "top-strategy round rate") + chip(p.patch === "all" ? "All patches" : "Patch " + p.patch, "patch filter");
 
     var demoAbilities = ["trapwire", "toxic-screen", "spycam", "turret", "alarmbot"];
     var zones = [];
@@ -879,6 +1030,9 @@
       var pv = clamp(z.y + (rnd() - 0.5) * z.w * 1.4, 0.06, 0.94);
       points.push({
         u: pu, v: pv, ability: z.ability, player: "demo-player",
+        agent: DEMO_AGENT[z.ability] || "cypher",
+        gameId: n % 2 ? "demo-game-2" : "demo-game-1",
+        seriesId: n % 2 ? "demo-2" : "demo-1",
         setupId: zIdx + 1, shape: makeDemoShape(z.ability, pu, pv, rnd),
       });
     }
@@ -901,13 +1055,19 @@
       };
     });
 
-    document.getElementById("antiStratText").textContent =
-      "Suggested response (coach-editable, demo): clear the top setup with info utility before committing — " +
-      p.team + " re-uses it in " + setups[0].pct + "% of " + p.side + " rounds on " + p.map +
-      ". Default pressure elsewhere first, then trade the setup with a double-entry; keep a flash/recon charge for the re-clear.";
 
+    renderSummary(setups);
+    var demoMatches = [
+      { gameId: "demo-game-1", seriesId: "demo-1", scheduledStart: "2025-02-09T00:00:00Z",
+        opponent: "Demo Opponent", comp: ["cypher", "killjoy", "viper", "omen", "sova"],
+        casts: points.filter(function (x) { return x.gameId === "demo-game-1"; }).length, roundsHit: 12 },
+      { gameId: "demo-game-2", seriesId: "demo-2", scheduledStart: "2025-03-15T00:00:00Z",
+        opponent: "Demo Opponent", comp: ["cypher", "killjoy", "viper", "omen", "sova"],
+        casts: points.filter(function (x) { return x.gameId === "demo-game-2"; }).length, roundsHit: 10 },
+    ];
     renderStage({
-      map: p.map, mapLabels: [], grid: grid, setups: setups, allSetups: setups, points: points,
+      map: p.map, mapLabels: [], grid: grid, setups: setups, allSetups: setups,
+      matches: demoMatches, points: points,
       defaultAbility: p.ability !== "all" ? p.ability : "all",
     });
     document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });

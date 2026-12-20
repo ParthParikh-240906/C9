@@ -21,9 +21,15 @@ tactical geometry for every placeable utility:
 - `trapwire`     (Cypher): wall-to-wall tripwire with 2 anchor endpoints
 - `toxic-screen` (Viper) : single straight emitter line clipped to map terrain
 - `shear`        (Vyse)  : wall-to-wall indestructible wall trap line
-- `turret`       (KJ)    : ground placement + 100° vision cone
-- `spycam`       (Cypher): wall-snapped camera + 95° inward viewing cone
-- `sonic-sensor` (DL)    : wall-snapped sensor + rectangular sound-detection zone
+- `turret`       (KJ)    : ground placement point. NO facing cone: the feed has no
+                          turret orientation (it can be rotated before placement),
+                          and caster aim at cast time is not the turret's facing.
+- `spycam`       (Cypher): wall-snapped camera position. NO viewing cone: same
+                          reason — supplement `view` is Cypher's aim while placing,
+                          not the camera's final facing, which the data doesn't record.
+- `sonic-sensor` (DL)    : wall-snapped sensor position only. NO detection-zone
+                          rectangle: its facing/extent aren't in the data and the
+                          wall-normal inference wasn't verifiable, so don't draw one.
 - `alarmbot`     (KJ)    : ground placement + 7 m true-scale detection ring
 - `trademark`    (Chmbr) : ground placement + 10 m true-scale detection ring
 - `cyber-cage`   (Cypher): short-toss placement + 4.5 m true-scale smoke ring
@@ -377,37 +383,97 @@ def _compute_wall_span(playable, wall, W, H, px0, py0, dx, dy, px_per_cm,
     return (ax - dy * half, ay + dx * half, ax + dy * half, ay - dx * half)
 
 
-def _compute_toxic_screen_line(playable, W, H, px0, py0, dx, dy, vz, px_per_cm):
-    """Trace Viper's single straight Toxic Screen line clipped to playable map terrain."""
+# Bind teleporters (minimap uv centres from maps.json callouts): A Short TP <-> B Short/Hookah,
+# B Long TP -> outside A Bath. Toxic Screen aimed through a teleporter continues out of the
+# paired exit in the same direction with its remaining length (well-known Bind walls:
+# B Garden -> TP -> A Bath; A Short -> TP -> Hookah/B Garden).
+BIND_PORTALS = [
+    ((0.6058, 0.4111), (0.1507, 0.4349)),  # A Teleporter -> B Teleporter (Hookah side)
+    ((0.1507, 0.4349), (0.6058, 0.4111)),  # B Teleporter -> A Bath side
+]
+_PORTAL_RADIUS_CM = 170.0
+
+
+def _trace_toxic_screen_segments(playable, W, H, px0, py0, dx, dy, vz, px_per_cm, map_name):
+    """Trace Toxic Screen emitter line as pixel segments [(x1,y1,x2,y2), ...].
+
+    Straight ray clipped to playable terrain, with Bind teleporter jumps: when the
+    ray passes through a teleporter entrance, the remaining wall resumes at the
+    paired exit portal continuing in the same direction.
+    """
     if abs(dx) < 1e-6 and abs(dy) < 1e-6:
-        return (px0, py0, px0 + 1800.0 * px_per_cm, py0)
+        return [(px0, py0, px0 + 1800.0 * px_per_cm, py0)]
     max_cm = 6000.0  # official 60 m max emitter line length
     if vz is not None and vz < -0.2:
         max_cm = max(1400.0, 6000.0 * max(0.25, 1.0 + vz * 1.35))
     max_px = max_cm * px_per_cm
-    first_pt = None
-    last_pt = None
-    t = 120.0 * px_per_cm  # first emitter drops ~1.2 m in front of Viper
+    portals = BIND_PORTALS if (map_name or "").strip().lower() == "bind" else []
+    portal_px = [((ex * W, ey * H), (xx * W, yy * H)) for (ex, ey), (xx, yy) in portals]
+    radius_px = _PORTAL_RADIUS_CM * px_per_cm
+
+    segments = []
+    ox, oy = px0, py0          # ray origin for current segment
+    consumed = 0.0             # emitter distance already spent (px)
+    jumped = False
+    cooldown_until = -1.0      # ignore portals until this consumed distance
     step = 1.5
-    while t <= max_px:
-        x = px0 + dx * t
-        y = py0 + dy * t
-        ix, iy = int(round(x)), int(round(y))
-        if ix < 0 or iy < 0 or ix >= W or iy >= H:
+    first_emitter = 120.0 * px_per_cm
+
+    while True:
+        first_pt = None
+        last_pt = None
+        s = first_emitter if not segments else 0.0
+        seg_progress = s
+        jump_exit = None
+        while consumed + (seg_progress - first_emitter) <= max_px if not segments else consumed + seg_progress <= max_px:
+            x = ox + dx * seg_progress
+            y = oy + dy * seg_progress
+            ix, iy = int(round(x)), int(round(y))
+            if ix < 0 or iy < 0 or ix >= W or iy >= H:
+                break
+            if playable[iy * W + ix]:
+                if first_pt is None:
+                    first_pt = (x, y)
+                last_pt = (x, y)
+            total_now = consumed + seg_progress
+            if portals and not jumped and total_now > cooldown_until and total_now > 100.0 * px_per_cm:
+                hit_exit = None
+                for (enx, eny), (xxx, yyy) in portal_px:
+                    if math.hypot(x - enx, y - eny) <= radius_px:
+                        hit_exit = (xxx, yyy)
+                        break
+                if hit_exit is not None:
+                    jump_exit = hit_exit
+                    consumed = total_now
+                    break
+            seg_progress += step
+        seg_end_considered = consumed + seg_progress - (first_emitter if not segments else 0.0)
+        if first_pt is not None and last_pt is not None:
+            segments.append((first_pt[0], first_pt[1], last_pt[0], last_pt[1]))
+        if jump_exit is None:
             break
-        if playable[iy * W + ix]:
-            if first_pt is None:
-                first_pt = (x, y)
-            last_pt = (x, y)
-        t += step
-    if last_pt is None:
-        return (px0, py0, px0 + dx * 2000.0 * px_per_cm, py0 + dy * 2000.0 * px_per_cm)
-    s = first_pt or (px0, py0)
-    # Ensure a minimum visible line length (~6 m) even in tight corners
-    if math.hypot(last_pt[0] - s[0], last_pt[1] - s[1]) < 400.0 * px_per_cm:
-        end_t = min(max_px, 1200.0 * px_per_cm)
-        return (px0, py0, px0 + dx * end_t, py0 + dy * end_t)
-    return (s[0], s[1], last_pt[0], last_pt[1])
+        # resume at paired exit, same direction, remaining length budget
+        ox, oy = jump_exit
+        jumped = True
+        cooldown_until = consumed + 300.0 * px_per_cm
+        if consumed >= max_px:
+            break
+
+    if not segments:
+        return [(px0, py0, px0 + dx * 2000.0 * px_per_cm, py0 + dy * 2000.0 * px_per_cm)]
+    # Ensure a minimum visible total length (~6 m) even in tight corners (single-segment case)
+    if len(segments) == 1:
+        (x1, y1, x2, y2) = segments[0]
+        if math.hypot(x2 - x1, y2 - y1) < 400.0 * px_per_cm:
+            end_t = min(max_px, 1200.0 * px_per_cm)
+            return [(px0, py0, px0 + dx * end_t, py0 + dy * end_t)]
+    return segments
+
+
+def _compute_toxic_screen_line(playable, W, H, px0, py0, dx, dy, vz, px_per_cm):
+    """Legacy single-segment wrapper (first trace segment)."""
+    segs = _trace_toxic_screen_segments(playable, W, H, px0, py0, dx, dy, vz, px_per_cm, "")
+    return segs[0] if segs else (px0, py0, px0, py0)
 
 
 # --------------------------------------------------------------------------
@@ -468,14 +534,20 @@ def compute_ability_shape(map_name, ability, x, y, vx=None, vy=None, vz=None,
         }
 
     if ability == "toxic-screen":
-        x1, y1, x2, y2 = _compute_toxic_screen_line(
-            playable, W, H, px0, py0, du, dv, vz, px_per_cm,
+        segs_px = _trace_toxic_screen_segments(
+            playable, W, H, px0, py0, du, dv, vz, px_per_cm, map_name,
         )
+        x1, y1 = segs_px[0][0], segs_px[0][1]
+        x2, y2 = segs_px[-1][2], segs_px[-1][3]
         u1, v1, u2, v2 = x1 / W, y1 / H, x2 / W, y2 / H
-        length_m = math.hypot(x2 - x1, y2 - y1) / (px_per_cm * 100.0)
+        length_m = sum(
+            math.hypot(sx2 - sx1, sy2 - sy1) for sx1, sy1, sx2, sy2 in segs_px
+        ) / (px_per_cm * 100.0)
         return {
             "kind": "toxic-screen",
             "u1": r4(u1), "v1": r4(v1), "u2": r4(u2), "v2": r4(v2),
+            "segments": [[r4(sx1 / W), r4(sy1 / H), r4(sx2 / W), r4(sy2 / H)]
+                         for sx1, sy1, sx2, sy2 in segs_px],
             "u": r4(u1), "v": r4(v1),
             "casterU": r4(u0), "casterV": r4(v0),
             "du": r4(du), "dv": r4(dv),
@@ -498,36 +570,24 @@ def compute_ability_shape(map_name, ability, x, y, vx=None, vy=None, vz=None,
         }
 
     if ability == "turret":
+        # Placement point only — do NOT draw a facing cone (see module docstring).
         gx, gy = _clamp_floor_point(playable, wall, W, H, px0, py0, du, dv, 220.0 * px_per_cm)
-        ddx, ddy = (du, dv) if (du or dv) else (0.0, -1.0)
         return {
-            "kind": "cone",
+            "kind": "point",
             "u": r4(gx / W), "v": r4(gy / H),
             "casterU": r4(u0), "casterV": r4(v0),
-            "du": r4(ddx), "dv": r4(ddy),
-            "coneDeg": 100,
-            "rangeUv": r4(1100.0 * uv_per_cm),
-            "rangeM": 11.0,
         }
 
     if ability == "spycam":
+        # Wall-snapped position only — no viewing cone (see module docstring).
         hit = None
         if abs(du) > 1e-6 or abs(dv) > 1e-6:
             hit = _raycast_wall(playable, wall, W, H, px0, py0, du, dv, 2.0, 1200.0 * px_per_cm)
-        if hit:
-            hx, hy, _ = hit
-            nx, ny = _wall_normal(playable, W, H, hx, hy, du, dv)
-        else:
-            hx, hy = px0, py0
-            nx, ny = (-du, -dv) if (du or dv) else (0.0, 1.0)
+        hx, hy = (hit[0], hit[1]) if hit else (px0, py0)
         return {
-            "kind": "wall-cone",
+            "kind": "point",
             "u": r4(hx / W), "v": r4(hy / H),
             "casterU": r4(u0), "casterV": r4(v0),
-            "du": r4(nx), "dv": r4(ny),
-            "coneDeg": 95,
-            "rangeUv": r4(950.0 * uv_per_cm),
-            "rangeM": 9.5,
         }
 
     if ability == "sonic-sensor":
@@ -540,19 +600,11 @@ def compute_ability_shape(map_name, ability, x, y, vx=None, vy=None, vz=None,
         else:
             hx, hy = px0, py0
             nx, ny = (du, dv) if (du or dv) else (0.0, -1.0)
-        # Clip detection box depth to opposite wall (max 8 m)
-        max_len_px = 800.0 * px_per_cm
-        opp = _raycast_wall(playable, wall, W, H, hx + nx * 2.5, hy + ny * 2.5, nx, ny, 1.5, max_len_px)
-        len_px = min(max_len_px, (opp[2] + 2.5)) if opp else max_len_px
-        len_px = max(250.0 * px_per_cm, len_px)
+        # Position only — no detection-zone rectangle (see module docstring).
         return {
-            "kind": "wall-zone",
+            "kind": "point",
             "u": r4(hx / W), "v": r4(hy / H),
             "casterU": r4(u0), "casterV": r4(v0),
-            "du": r4(nx), "dv": r4(ny),
-            "lengthUv": r4(len_px / W),
-            "widthUv": r4(380.0 * uv_per_cm),
-            "lengthM": round(len_px / (px_per_cm * 100.0), 1),
         }
 
     # Circular ground devices: alarmbot (7 m), trademark (10 m), cyber-cage (4.5 m)

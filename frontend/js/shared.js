@@ -397,6 +397,115 @@ C9.initFolderPickers = function () {
 };
 document.addEventListener("DOMContentLoaded", C9.initFolderPickers);
 
+/* Populate every team dropdown ([data-team-select]) with the full Val team list
+   (window.C9_TEAMS from js/teams.js, generated from meta/teams.csv — 158 teams).
+   Falls back silently to the hardcoded options if teams.js failed to load. */
+C9.populateTeamSelects = function () {
+  var teams = window.C9_TEAMS || [];
+  if (!teams.length) return;
+  document.querySelectorAll("select[data-team-select]").forEach(function (sel) {
+    var placeholder = "";
+    var first = sel.querySelector("option");
+    if (first && first.value === "") placeholder = first.textContent;
+    var current = sel.value;
+    sel.innerHTML = "";
+    if (placeholder) {
+      var ph = document.createElement("option");
+      ph.value = ""; ph.textContent = placeholder;
+      sel.appendChild(ph);
+    }
+    teams.forEach(function (name) {
+      var o = document.createElement("option");
+      o.value = name; o.textContent = name;
+      sel.appendChild(o);
+    });
+    if (current && teams.indexOf(current) !== -1) sel.value = current;
+  });
+
+  // Combobox team pickers: typing opens a live-filtered dropdown under the input;
+  // options are every team whose name contains the typed characters.
+  document.querySelectorAll("input[data-team-search]").forEach(function (inp) {
+    var sel = document.getElementById(inp.getAttribute("data-team-search"));
+    if (!sel || sel.dataset.comboWired) return;
+    sel.dataset.comboWired = "1";
+    var all = (window.C9_TEAMS || []).slice();
+    if (!all.length) {
+      Array.prototype.forEach.call(sel.options, function (o) { if (o.value) all.push(o.value); });
+    }
+    if (!all.length) return;
+    sel.style.display = "none";
+    var wrap = document.createElement("div");
+    wrap.className = "team-combo";
+    inp.parentElement.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    var list = document.createElement("div");
+    list.className = "team-combo-list";
+    list.id = sel.id + "List";
+    list.setAttribute("role", "listbox");
+    wrap.appendChild(list);
+    inp.setAttribute("role", "combobox");
+    inp.setAttribute("aria-expanded", "false");
+    inp.setAttribute("aria-controls", list.id);
+    inp.setAttribute("aria-autocomplete", "list");
+    inp.setAttribute("autocomplete", "off");
+    var hi = -1, currentItems = [];
+    function hide() { list.style.display = "none"; inp.setAttribute("aria-expanded", "false"); }
+    function markHi() {
+      Array.prototype.forEach.call(list.children, function (c, i) { c.classList.toggle("hl", i === hi); });
+      var elx = list.children[hi];
+      if (elx && elx.scrollIntoView) elx.scrollIntoView({ block: "nearest" });
+    }
+    function renderList() {
+      var q = inp.value.trim().toLowerCase();
+      var items = (q && q !== sel.value.toLowerCase())
+        ? all.filter(function (n) { return n.toLowerCase().indexOf(q) !== -1; }) : all;
+      currentItems = items;
+      hi = items.length ? 0 : -1;
+      list.innerHTML = "";
+      if (!items.length) {
+        var e = document.createElement("div");
+        e.className = "team-combo-empty";
+        e.textContent = "No teams match \u201c" + inp.value.trim() + "\u201d";
+        list.appendChild(e);
+      }
+      items.forEach(function (name, idx) {
+        var d = document.createElement("div");
+        d.className = "team-combo-item" + (idx === hi ? " hl" : "");
+        d.setAttribute("role", "option");
+        d.textContent = name;
+        d.addEventListener("mousedown", function (ev) { ev.preventDefault(); pick(name); });
+        d.addEventListener("mouseenter", function () { hi = idx; markHi(); });
+        list.appendChild(d);
+      });
+      list.style.display = "block";
+      inp.setAttribute("aria-expanded", "true");
+    }
+    function pick(name) {
+      sel.value = name;
+      inp.value = name;
+      hide();
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    inp.addEventListener("focus", renderList);
+    inp.addEventListener("click", renderList);
+    inp.addEventListener("input", renderList);
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list.style.display === "none") { renderList(); return; }
+        hi = e.key === "ArrowDown" ? Math.min(currentItems.length - 1, hi + 1) : Math.max(0, hi - 1);
+        markHi();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (hi >= 0 && currentItems[hi]) pick(currentItems[hi]);
+        else if (currentItems.length === 1) pick(currentItems[0]);
+      } else if (e.key === "Escape") { hide(); }
+    });
+    inp.addEventListener("blur", function () { setTimeout(hide, 120); });
+  });
+};
+document.addEventListener("DOMContentLoaded", C9.populateTeamSelects);
+
 /* Real-backend heatmap: draw a values grid (rows x cols counts) + optional setup pins.
    setups: [{id, rank, cx, cy (0..1 fractions), pct}] — pin click handled by caller
    via canvas._setupPts ([{id,x,y}] in CSS pixels).
