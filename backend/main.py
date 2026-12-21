@@ -8,7 +8,7 @@ Endpoints the frontend already calls (see frontend/js/shared.js):
   POST /api/pick-folder    {}                 -> { path }   native OS folder dialog
   POST /api/validate-data { path? }          -> layout + counts for the chosen folder
   POST /api/utility       { ...filters }     -> placeable setup analysis (this step)
-  POST /api/operator      ...                -> 404 until that engine lands (demo fallback)
+  POST /api/operator      { ...filters }     -> Operator/Odin tendency profile
   POST /api/scout         ...                -> 404 until that engine lands (demo fallback)
 """
 import csv
@@ -37,7 +37,8 @@ class _QuietAccessLog(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_QuietAccessLog())
 
-from . import engine
+from . import engine, operator_engine
+from .operator_store import OperatorStore
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +54,7 @@ app.add_middleware(
 )
 
 store = Store()
+op_store = OperatorStore()
 
 
 @app.get("/api/health")
@@ -173,6 +175,21 @@ def utility(payload: dict):
     try:
         index = engine.load_index(data_dir)
         result = engine.aggregate_utility(store, index, data_dir, payload)
+        result["dataPath"] = str(data_dir)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=400, detail=f"data folder problem: {e}")
+
+
+@app.post("/api/operator")
+def operator(payload: dict):
+    data_path = payload.get("dataPath") or None
+    data_dir = engine.resolve_data_dir(data_path)
+    try:
+        index = engine.load_index(data_dir)
+        result = operator_engine.aggregate_operator(op_store, index, data_dir, payload)
         result["dataPath"] = str(data_dir)
         return result
     except ValueError as e:

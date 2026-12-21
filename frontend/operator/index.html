@@ -89,9 +89,9 @@
       <div class="field">
         <label for="fWeapon">Weapon <span class="req">*</span></label>
         <select id="fWeapon">
-          <option value="">Select weapon…</option>
-          <option value="operator">Operator</option>
-          <option value="odin">Odin</option>
+          <option value="both" selected>Operator + Odin (both)</option>
+          <option value="operator">Operator only</option>
+          <option value="odin">Odin only</option>
         </select>
       </div>
       <div class="field">
@@ -115,8 +115,10 @@
         <label for="fPatch">Patch window</label>
         <select id="fPatch">
           <option value="">All patches</option>
-          <option>Current patch (13.x)</option><option>Last 2 patches</option><option>12.x–13.x</option>
-          <option>11.x–13.x</option><option>All (10.x–13.x)</option>
+          <option value="13.x">Current patch (13.x)</option>
+          <option value="12.x-13.x">Last 2 patches (12.x–13.x)</option>
+          <option value="11.x-13.x">11.x–13.x</option>
+          <option value="10.x-13.x">All (10.x–13.x)</option>
         </select>
       </div>
       <div class="field">
@@ -150,6 +152,10 @@
     <h2>Operator <span class="accent">profile</span></h2>
     <div class="insight" id="insightText"></div>
     <div class="chips" id="evidenceChips"></div>
+    <div class="weapon-toggles" role="group" aria-label="Weapons shown in this profile">
+      <button type="button" class="abl-chip active" id="wpToggleOperator">Operator <span class="n" id="wpCountOperator"></span></button>
+      <button type="button" class="abl-chip active" id="wpToggleOdin">Odin <span class="n" id="wpCountOdin"></span></button>
+    </div>
     <div class="stat-cards" id="statCards"></div>
 
     <h3 style="font-family:var(--font-display);letter-spacing:1.6px;text-transform:uppercase;font-size:20px;margin-top:24px">Who holds it — possession share</h3>
@@ -157,9 +163,9 @@
 
     <h3 style="font-family:var(--font-display);letter-spacing:1.6px;text-transform:uppercase;font-size:20px;margin-top:24px">Setup by round-time bucket</h3>
     <div class="mini-maps">
-      <figure><figcaption>0–20s · Opening setup</figcaption><div class="mapbox"><canvas id="heat0" style="width:100%"></canvas></div></figure>
-      <figure><figcaption>20–40s · Mid-round</figcaption><div class="mapbox"><canvas id="heat1" style="width:100%"></canvas></div></figure>
-      <figure><figcaption>40s+ · Late round</figcaption><div class="mapbox"><canvas id="heat2" style="width:100%"></canvas></div></figure>
+      <figure><figcaption>0–20s · Opening setup</figcaption><div class="mapbox op-map"><img class="op-map-bg" id="mapBg0" alt="Map minimap"><canvas id="heat0"></canvas></div><div class="bucket-note" id="bucketNote0"></div></figure>
+      <figure><figcaption>20–40s · Mid-round</figcaption><div class="mapbox op-map"><img class="op-map-bg" id="mapBg1" alt="Map minimap"><canvas id="heat1"></canvas></div><div class="bucket-note" id="bucketNote1"></div></figure>
+      <figure><figcaption>40s+ · Late round</figcaption><div class="mapbox op-map"><img class="op-map-bg" id="mapBg2" alt="Map minimap"><canvas id="heat2"></canvas></div><div class="bucket-note" id="bucketNote2"></div></figure>
     </div>
 
     <div class="res-grid equal">
@@ -180,6 +186,7 @@
       <h4>⚔ Anti-strat card — suggested Cloud9 response</h4>
       <p id="antiStratText"></p>
     </div>
+    <p class="hint" id="methodNote" style="margin-top:14px"></p>
   </section>
 
   <footer>

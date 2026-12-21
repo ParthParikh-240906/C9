@@ -241,6 +241,11 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .res-grid.equal{grid-template-columns:1fr 1fr}
 .mapbox{background:#0b141d;border:1px solid var(--line);position:relative}
 .mapbox canvas{display:block;width:100%}
+.op-map{aspect-ratio:1/1;overflow:hidden}
+.op-map .op-map-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.op-map canvas{position:absolute;inset:0;width:100%;height:100%}
+.bucket-note{text-align:center;color:var(--muted);font-size:12.5px;margin-top:7px}
+.weapon-toggles{display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}
 .map-tip{
   position:absolute;pointer-events:none;display:none;background:#0b141d;border:1px solid var(--red);
   padding:7px 11px;font-size:12.5px;color:var(--text);z-index:5;white-space:nowrap;
