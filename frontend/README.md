@@ -1,7 +1,10 @@
 # C9 Tactical Scouting — Frontend
 
-Plain HTML/CSS/JS (no build step). Dark esports HUD theme, animated radar/grid,
-SVG icons, canvas heatmaps. No external images — motion and data-viz carry the visuals.
+Plain HTML/CSS/JS (no build step). **Cloud9 theme** — black / white / Cloud9 blue (`#00aeef`),
+sky wallpaper (`assets/wallpaper-sky.svg`), cloud-of-9s logo (`assets/c9-logo.svg`), drifting clouds,
+rising sparks, intro splash, scroll-reveal, 3D card tilt, animated counters (`js/c9-theme.js`).
+The CSS variable `--red` is kept for compatibility but now holds the blue accent.
+Animations respect `prefers-reduced-motion`.
 
 ## Run it (UI review)
 

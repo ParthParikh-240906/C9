@@ -306,7 +306,7 @@ C9.drawHeatmap = function (canvas, seedStr, zones, maxVal) {
     const v = grid[gy * gw + gx] / maxVal;
     if (v < 0.06) continue;
     const a = Math.min(0.92, v * 0.95);
-    ctx.fillStyle = v < 0.35 ? "rgba(255,140,66," + a + ")" : v < 0.65 ? "rgba(255,70,85," + a + ")" : "rgba(255,214,64," + a + ")";
+    ctx.fillStyle = v < 0.35 ? "rgba(0,90,180," + a + ")" : v < 0.65 ? "rgba(0,174,239," + a + ")" : "rgba(255,255,255," + a + ")";
     ctx.fillRect(gx * cw, gy * ch, cw + 0.5, ch + 0.5);
   }
   canvas._heat = { grid: grid, gw: gw, gh: gh, maxVal: maxVal, W: W, H: H };
@@ -538,7 +538,7 @@ C9.drawHeatGrid = function (canvas, grid, setups, selectedId, opts) {
         const t = Math.pow(v / max, 0.72);
         const cx = (x + 0.5) * cw, cy = (y + 0.5) * ch;
         const a = Math.min(0.62, 0.14 + t * 0.48);
-        const rgb = t < 0.35 ? "255,140,66" : t < 0.7 ? "255,70,85" : "255,214,64";
+        const rgb = t < 0.35 ? "0,90,180" : t < 0.7 ? "0,174,239" : "255,255,255";
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
         g.addColorStop(0, "rgba(" + rgb + "," + a + ")");
         g.addColorStop(0.55, "rgba(" + rgb + "," + (a * 0.45) + ")");
@@ -554,7 +554,7 @@ C9.drawHeatGrid = function (canvas, grid, setups, selectedId, opts) {
         if (!v) continue;
         const t = v / max;
         const a = Math.min(0.92, 0.18 + t * 0.78);
-        ctx.fillStyle = t < 0.35 ? "rgba(255,140,66," + a + ")" : t < 0.7 ? "rgba(255,70,85," + a + ")" : "rgba(255,214,64," + a + ")";
+        ctx.fillStyle = t < 0.35 ? "rgba(0,90,180," + a + ")" : t < 0.7 ? "rgba(0,174,239," + a + ")" : "rgba(255,255,255," + a + ")";
         ctx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
       }
     }
@@ -578,7 +578,7 @@ C9.drawHeatGrid = function (canvas, grid, setups, selectedId, opts) {
     const x = s.cx * W, y = s.cy * H, sel = s.id === selectedId;
     const r = sel ? 17 : 12;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = sel ? "#ff4655" : "#0f1923"; ctx.fill();
+    ctx.fillStyle = sel ? "#00aeef" : "#0f1923"; ctx.fill();
     ctx.lineWidth = sel ? 3 : 2; ctx.strokeStyle = "#fff"; ctx.stroke();
     ctx.fillStyle = "#fff";
     ctx.font = "700 " + (sel ? 15 : 13) + "px 'Barlow Condensed',sans-serif";
@@ -590,7 +590,7 @@ C9.drawHeatGrid = function (canvas, grid, setups, selectedId, opts) {
     const tw = ctx.measureText(label).width;
     ctx.fillStyle = "rgba(11,20,29,.85)";
     ctx.fillRect(x + r + 4, y - 9, tw + 10, 18);
-    ctx.fillStyle = "#ffd7da";
+    ctx.fillStyle = "#d9f3ff";
     ctx.fillText(label, x + r + 9, y + 4);
     canvas._setupPts.push({ id: s.id, x: x, y: y });
   });

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#02050a"/>
+      <stop offset=".55" stop-color="#06162a"/>
+      <stop offset=".85" stop-color="#0a3d66"/>
+      <stop offset="1" stop-color="#0f6ba8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy="1" r=".7">
+      <stop offset="0" stop-color="#00aeef" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#00aeef" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx=".82" cy=".1" r=".5">
+      <stop offset="0" stop-color="#00aeef" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#00aeef" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="hex" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(1.1)">
+      <path d="M28 0 L56 16 V48 L28 64 L0 48 V16 Z M28 64 V97 M0 48 L-0 81 M56 48 V81" stroke="#7fd8ff" stroke-opacity=".07" fill="none"/>
+    </pattern>
+    <g id="cloud">
+      <path d="M0 120 Q-10 70 40 66 Q50 20 110 34 Q150 -6 205 30 Q260 14 275 70 Q330 70 330 120 Z"/>
+    </g>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#hex)"/>
+  <rect width="1920" height="1080" fill="url(#glow2)"/>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <!-- giant watermark 9 -->
+  <g transform="translate(1180 70)" fill="none" stroke="#00aeef" stroke-opacity=".10" stroke-width="46" stroke-linecap="round">
+    <circle cx="240" cy="260" r="190"/>
+    <path d="M430 260 V420 Q430 640 200 640"/>
+  </g>
+  <!-- cloud banks -->
+  <g fill="#7fd8ff" fill-opacity=".05">
+    <use href="#cloud" transform="translate(80 640) scale(2.2)"/>
+    <use href="#cloud" transform="translate(900 700) scale(2.8)"/>
+    <use href="#cloud" transform="translate(1500 560) scale(1.8)"/>
+  </g>
+  <g fill="#ffffff" fill-opacity=".07">
+    <use href="#cloud" transform="translate(-120 860) scale(3.2)"/>
+    <use href="#cloud" transform="translate(620 900) scale(3)"/>
+    <use href="#cloud" transform="translate(1350 880) scale(3.4)"/>
+  </g>
+  <!-- horizon streaks -->
+  <g stroke="#ffffff" stroke-opacity=".08">
+    <path d="M0 980 H1920"/><path d="M0 1010 H1920"/>
+  </g>
+</svg>

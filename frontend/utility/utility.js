@@ -30,7 +30,7 @@
     "trademark": "#f59e0b",
     "cyber-cage": "#67e8f9",
   };
-  function colorFor(ab) { return ABILITY_COLOR[ab] || "#ff4655"; }
+  function colorFor(ab) { return ABILITY_COLOR[ab] || "#00aeef"; }
 
   var mapsMetaPromise = null;
   function loadMapsMeta() {
@@ -417,11 +417,11 @@
     var g = svgEl("g", { class: "setup-pin-g" });
     g.appendChild(svgEl("line", {
       x1: pos.ax, y1: pos.ay, x2: pos.x, y2: pos.y,
-      stroke: selected ? "#ff4655" : "rgba(236,232,225,.5)", "stroke-width": 1.3,
+      stroke: selected ? "#00aeef" : "rgba(236,232,225,.5)", "stroke-width": 1.3,
     }));
     g.appendChild(svgEl("rect", {
       x: pos.x - pos.w / 2, y: pos.y - pos.h / 2, width: pos.w, height: pos.h, rx: 4,
-      fill: selected ? "#ff4655" : "rgba(11,20,29,.92)",
+      fill: selected ? "#00aeef" : "rgba(11,20,29,.92)",
       stroke: selected ? "#ffffff" : colorFor(s.ability),
       "stroke-width": selected ? 2 : 1.4,
     }));
