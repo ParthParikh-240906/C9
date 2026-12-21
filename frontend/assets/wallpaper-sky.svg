@@ -25,11 +25,6 @@
   <rect width="1920" height="1080" fill="url(#hex)"/>
   <rect width="1920" height="1080" fill="url(#glow2)"/>
   <rect width="1920" height="1080" fill="url(#glow)"/>
-  <!-- giant watermark 9 -->
-  <g transform="translate(1180 70)" fill="none" stroke="#00aeef" stroke-opacity=".10" stroke-width="46" stroke-linecap="round">
-    <circle cx="240" cy="260" r="190"/>
-    <path d="M430 260 V420 Q430 640 200 640"/>
-  </g>
   <!-- cloud banks -->
   <g fill="#7fd8ff" fill-opacity=".05">
     <use href="#cloud" transform="translate(80 640) scale(2.2)"/>

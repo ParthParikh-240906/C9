@@ -126,9 +126,9 @@
     }
 
     if (has(p.modules, "operator")) {
-      html += '<div class="report-section"><h3>04 · Operator <span class="accent">profile</span><span class="flag">Engine: Sniper Profiler</span></h3>' +
+      html += '<div class="report-section"><h3>04 · Operator <span class="accent">profile</span><span class="flag">Engine: Operator and Odin Profiler</span></h3>' +
         "<p style='line-height:1.6'>Buy rate <b>" + opBuy + "%</b> of rounds, primary holder <b>" + holder + "</b>. " +
-        "Opening-setup zones by round-time bucket live in the <b>Operator Tendency &amp; Sniper Profiler</b>.</p></div>";
+        "Opening-setup zones by round-time bucket live in the <b>Operator and Odin Profiler</b>.</p></div>";
     }
 
     if (has(p.modules, "economy")) {

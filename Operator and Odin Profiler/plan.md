@@ -1,4 +1,4 @@
-# Plan — Operator Tendency and Sniper Profiler
+# Plan — Operator and Odin Profiler
 
 **Hackathon fit:** Cloud9 x JetBrains *Sky's The Limit 2026*, **Category 1 (VAL/GC)** — featured blueprint #2.
 **One-line pitch:** For every opponent, answer visually: *who buys the Operator, on which rounds, and where do they set up in the first 20 seconds?*

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Operator Tendency &amp; Sniper Profiler — Cloud9 Tactical Scouting</title>
+<title>Operator and Odin Profiler — Cloud9 Tactical Scouting</title>
 <link rel="icon" href="../assets/favicon-c9.png?v=2" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,7 +20,7 @@
   <nav class="mainnav" aria-label="Main">
     <a href="../index.html">Home</a>
     <a href="../utility/">Utility Engine</a>
-    <a href="../operator/" class="active">Operator Profiler</a>
+    <a href="../operator/" class="active">Operator and Odin Profiler</a>
     <a href="../scout/">Scouting Report</a>
   </nav>
   <span class="status-pill" role="status"><span class="dot"></span>Data not linked</span>
@@ -30,7 +30,7 @@
   <div class="page-head">
     <a class="backlink" href="../index.html#tools">← Back to Home</a>
     <div class="eyebrow">// Blueprint 02 · Category 1</div>
-    <h1>Operator Tendency &amp;<br>Sniper <span class="red">Profiler</span></h1>
+    <h1>Operator and Odin<br><span class="red">Profiler</span></h1>
     <p class="lead" style="color:var(--muted);max-width:720px;margin-top:14px;line-height:1.55">
       Who buys the Operator, on which rounds — and where do they set up once the barrier drops?
       The profiler derives possession from inventory snapshots and profiles holder positions by round-time bucket.</p>
@@ -55,7 +55,7 @@
   </section>
 
   <section class="panel">
-    <h2>Sniper <span class="accent">filters</span></h2>
+    <h2>Operator &amp; Odin <span class="accent">filters</span></h2>
     <p class="sub">Fields marked <span style="color:var(--red);font-weight:700">*</span> are required.</p>
 
     <div class="filters-grid">
@@ -141,7 +141,7 @@
     <div class="msg err" id="filterMsg" role="alert" aria-live="polite"></div>
 
     <div class="run-row">
-      <button type="button" class="btn btn-run" id="runBtn">◎ Run Sniper Profile</button>
+      <button type="button" class="btn btn-run" id="runBtn">◎ Run Operator & Odin Profile</button>
       <span class="fine">Backend: Python — possession from inventory snapshots (no purchase events exist in the feed), positions sampled from states + ability casts. Single-pass O(n) per file.</span>
     </div>
     <div class="progress" id="progress"><div class="bar"><i></i></div><div class="step-txt">Starting…</div></div>
@@ -190,7 +190,7 @@
   </section>
 
   <footer>
-    <span class="foot-logo"><img src="../assets/c9-logo.png?v=2" alt=""><b>Cloud9 Tactical Scouting</b> · Operator Tendency &amp; Sniper Profiler</span>
+    <span class="foot-logo"><img src="../assets/c9-logo.png?v=2" alt=""><b>Cloud9 Tactical Scouting</b> · Operator and Odin Profiler</span>
     <span>Possession = inventory-snapshot derived · Positions are sampled, not continuous · GRID data stays local</span>
   </footer>
 </main>

@@ -1,4 +1,4 @@
-# Backend Plan — Operator Tendency & Sniper Profiler
+# Backend Plan — Operator and Odin Profiler
 
 Status: agreed scope (2026-12-20). Decisions locked with team:
 1. **Bucket representative = first position sample in bucket**, `t0 = freeze-end`, `t<0` excluded.

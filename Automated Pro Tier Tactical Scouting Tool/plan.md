@@ -3,7 +3,7 @@
 **Hackathon fit:** Cloud9 x JetBrains *Sky's The Limit 2026*, **Category 1 (VAL/GC)** — your own pro-tier scouting innovation, combining both featured blueprints into one product.
 **One-line pitch:** Paste an opponent → get a complete, evidence-backed scouting report: map pool, agent pools, utility tendencies, Operator profile, and anti-strat cards — in one click, no VOD scrubbing.
 
-Devpost explicitly allows combining the Utility Placement & Ability Analysis Engine and the Operator Tendency & Sniper Profiler, or building your own innovation. This folder is that combined product: the other two folders are its deep-dive engines; this tool is the automated report workflow coaches actually use before a match.
+Devpost explicitly allows combining the Utility Placement & Ability Analysis Engine and the Operator and Odin Profiler, or building your own innovation. This folder is that combined product: the other two folders are its deep-dive engines; this tool is the automated report workflow coaches actually use before a match.
 
 ---
 

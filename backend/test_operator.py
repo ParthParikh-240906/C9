@@ -1,4 +1,4 @@
-"""Unit tests for Operator Profiler pure helpers (no GRID Data/ needed).
+"""Unit tests for Operator and Odin Profiler pure helpers (no GRID Data/ needed).
 
     python3 -m unittest backend/test_operator.py -v
 """

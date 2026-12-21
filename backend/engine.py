@@ -172,6 +172,24 @@ def team_name_for_id(index, team_id):
     return team_id
 
 
+def _parse_dt(s):
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def _shift_months(dt, delta):
+    import calendar
+    m = dt.month - 1 + delta
+    y = dt.year + m // 12
+    m = m % 12 + 1
+    d = min(dt.day, calendar.monthrange(y, m)[1])
+    return dt.replace(year=y, month=m, day=d)
+
+
 def patch_matches(want, patch):
     if not want or want == "all":
         return True
@@ -317,7 +335,7 @@ def extract_series(store, index, data_dir, series_id, include_set):
     for c in read_jsonl_zst(supp_path):
         if c.get("ability") not in include_set:
             continue
-        if not c.get("in_grid") or c.get("quality") != "ok":
+        if not c.get("in_grid"):
             continue
         gid = c.get("game_id")
         if gid not in valid_ids:
@@ -351,7 +369,7 @@ def extract_series(store, index, data_dir, series_id, include_set):
             meta.get("map"), meta.get("patch", ""), series.get("event", ""),
             series.get("scheduled_start", ""), cast_side,
             float(pos["x"]), float(pos["y"]), float(pos.get("z", 0.0)),
-            vx, vy, vz,
+            vx, vy, vz, c.get("quality") or "",
         ))
 
     store.save_series(series_id, casts, rounds_rows, maps, datetime.now(timezone.utc).isoformat())
@@ -448,8 +466,11 @@ def aggregate_utility(store, index, data_dir, payload):
     event_label = (payload.get("event") or "").strip() or "all"
     min_rounds = int(payload.get("minRounds") or 0)
 
-    # candidate series via meta games (team + map + patch + event)
-    cand_series = set()
+    range_label = (payload.get("range") or "").strip()
+    quality_ok_only = payload.get("qualityOkOnly", True)
+
+    # candidate games via meta games (team + map + patch + event), then date range
+    cand_games = []
     for gid, g in index["valid_games"].items():
         if g["map"].lower() != map_name:
             continue
@@ -460,12 +481,66 @@ def aggregate_utility(store, index, data_dir, payload):
         srow = index["series_by_id"].get(g["series_id"], {})
         if not event_matches(event_label, srow.get("event", "")):
             continue
-        cand_series.add(g["series_id"])
-    cand_series = sorted(cand_series)
+        cand_games.append(g)
+
+    # Date range is wall-clock: "Last N months" = games started on/after
+    # (today - N months), using each game's actual start time. An empty result
+    # is correct output when no games fall in the window.
+    range_ref = None
+    range_cutoff = None
+    if cand_games and range_label and "all data" not in range_label.lower():
+        def _game_dt(g):
+            srow = index["series_by_id"].get(g["series_id"], {})
+            return _parse_dt(g.get("started_at") or srow.get("scheduled_start") or "")
+        low = range_label.lower()
+        import re as _re
+        m = _re.search(r"last\s+(\d+)\s+month", low)
+        if m:
+            today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+            cutoff_dt = _shift_months(today, -int(m.group(1)))
+            range_ref = today.isoformat()
+            range_cutoff = cutoff_dt.isoformat()
+            cand_games = [g for g in cand_games
+                          if (d := _game_dt(g)) is not None and d >= cutoff_dt]
+        elif "current patch" in low:
+            dated = [(d, g) for g in cand_games if (d := _game_dt(g)) is not None]
+            if dated:
+                _ref_dt, ref_game = max(dated, key=lambda kv: kv[0])
+                range_ref = _ref_dt.isoformat()
+                latest_patch = ref_game.get("patch", "")
+                range_cutoff = f"patch {latest_patch}" if latest_patch else None
+                if latest_patch and patch in ("", "all"):
+                    cand_games = [g for g in cand_games if g.get("patch", "") == latest_patch]
+
+    cand_game_ids = [g["game_id"] for g in cand_games]
+    cand_series = sorted({g["series_id"] for g in cand_games})
     extracted_now = ensure_ingested(store, index, data_dir, cand_series, include_set)
 
     if not cand_series:
-        raise ValueError("no valid series found for those filters — try another map/patch/event")
+        # Truthful empty result (e.g. date window contains no games for this team+map).
+        return {
+            "ok": True,
+            "demo": False,
+            "insight": (
+                f"No matches for {team_name} on {map_name.capitalize()} in the selected window"
+                + (f" ({range_label}, from {range_cutoff[:10]})" if range_cutoff and not str(range_cutoff).startswith("patch") else "")
+                + " — widen the date range or filters."
+            ),
+            "antiStrat": "",
+            "evidence": {
+                "matches": 0, "rounds": 0, "casts": 0, "setups": 0, "topZonePct": 0,
+                "map": map_name, "side": side if side else "both halves",
+                "range": range_label, "rangeReference": range_ref, "rangeCutoff": range_cutoff,
+                "teamIds": sorted(team_ids), "candidateSeries": 0, "extractedNow": 0,
+            },
+            "bounds": {"minX": 0, "minY": 0, "maxX": 0, "maxY": 0},
+            "calibrated": bool(geometry.get_map_calib(map_name)),
+            "aspect": [1, 1],
+            "mapLabels": geometry.get_map_labels(map_name),
+            "grid": {"cols": GRID_COLS, "rows": GRID_ROWS,
+                     "values": [[0] * GRID_COLS for _ in range(GRID_ROWS)]},
+            "setups": [], "allSetups": [], "matches": [], "points": [],
+        }
 
     placeholders = ",".join("?" * len(cand_series))
     team_ph = ",".join("?" * len(team_ids))
@@ -473,6 +548,11 @@ def aggregate_utility(store, index, data_dir, payload):
 
     where = f"series_id IN ({placeholders}) AND team_id IN ({team_ph}) AND lower(map) = ?"
     params = base_params + [map_name]
+    game_ph = ""
+    if cand_game_ids and len(cand_game_ids) <= 900:
+        game_ph = f" AND game_id IN ({','.join('?' * len(cand_game_ids))})"
+        where += game_ph
+        params.extend(cand_game_ids)
     if side:
         where += " AND side = ?"
         params.append(side)
@@ -488,6 +568,8 @@ def aggregate_utility(store, index, data_dir, payload):
     if player != "all":
         where += " AND player_name = ?"
         params.append(player)
+    if quality_ok_only is not False:
+        where += " AND quality = 'ok'"
 
     rows = store.query(
         f"SELECT * FROM casts WHERE {where} ORDER BY occurred_at", params
@@ -496,6 +578,9 @@ def aggregate_utility(store, index, data_dir, payload):
     # denominator: rounds played by this team on this map+side within candidate series
     rwhere = f"series_id IN ({placeholders}) AND team_id IN ({team_ph}) AND lower(map) = ?"
     rparams = base_params + [map_name]
+    if game_ph:
+        rwhere += game_ph
+        rparams.extend(cand_game_ids)
     if side:
         rwhere += " AND side = ?"
         rparams.append(side)
@@ -676,6 +761,7 @@ def aggregate_utility(store, index, data_dir, payload):
             "matches": matches, "rounds": total_rounds, "casts": len(rows),
             "topZonePct": top["pct"] if top else 0,
             "map": map_name, "side": side_label,
+            "range": range_label, "rangeReference": range_ref, "rangeCutoff": range_cutoff,
             "teamIds": sorted(team_ids), "candidateSeries": len(cand_series),
             "extractedNow": len(extracted_now),
         },

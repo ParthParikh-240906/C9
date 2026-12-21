@@ -1,4 +1,4 @@
-"""Operator Tendency & Sniper Profiler engine.
+"""Operator and Odin Profiler engine.
 
 Possession is derived from freeze-end inventory snapshots (no purchase
 events exist in the GRID feed; freeze-start inventory is stale carry-over

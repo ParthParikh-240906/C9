@@ -166,6 +166,27 @@ def validate_data(payload: dict = {}):
     return out
 
 
+@app.get("/api/players")
+def players(team: str = ""):
+    """Player names for a team (from rosters), most series first — feeds the Player filter."""
+    data_dir = engine.resolve_data_dir()
+    index = engine.load_index(data_dir)
+    team_ids = engine.resolve_team_ids(index, team) if team else set()
+    if not team_ids:
+        return {"players": []}
+    seen = {}
+    for (gid, pid), r in index["rosters"].items():
+        if r.get("team_id") in team_ids and r.get("player_name"):
+            e = seen.setdefault(r["player_name"], {"name": r["player_name"], "series": set(), "agents": set()})
+            e["series"].add(r["series_id"])
+            if r.get("character_name"):
+                e["agents"].add(r["character_name"])
+    out = [{"name": v["name"], "series": len(v["series"]), "agents": sorted(v["agents"])}
+           for v in seen.values()]
+    out.sort(key=lambda x: -x["series"])
+    return {"team": team, "players": out}
+
+
 @app.post("/api/utility")
 def utility(payload: dict):
     data_path = payload.get("dataPath") or None

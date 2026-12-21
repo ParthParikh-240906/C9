@@ -595,3 +595,38 @@ C9.drawHeatGrid = function (canvas, grid, setups, selectedId, opts) {
     canvas._setupPts.push({ id: s.id, x: x, y: y });
   });
 };
+
+/* Player dropdowns populate per selected team via GET /api/players.
+   Falls back to the static options when the backend is not running (demo preview). */
+C9.wirePlayerSelects = function () {
+  document.querySelectorAll("select#fPlayer").forEach(function (sel) {
+    var field = sel.closest(".field");
+    var teamSel = field ? field.parentElement.querySelector("select[data-team-select]") : null;
+    if (!teamSel) teamSel = document.querySelector("select[data-team-select]");
+    if (!teamSel) return;
+    function loadForTeam() {
+      var team = teamSel.value;
+      if (!team) return;
+      fetch(C9.apiBase + "/api/players?team=" + encodeURIComponent(team))
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j || !j.players || !j.players.length) return;
+          var cur = sel.value;
+          sel.innerHTML = "";
+          var ph = document.createElement("option");
+          ph.value = ""; ph.textContent = "All players";
+          sel.appendChild(ph);
+          j.players.forEach(function (p) {
+            var o = document.createElement("option");
+            o.value = p.name; o.textContent = p.name;
+            sel.appendChild(o);
+          });
+          if (cur) sel.value = cur;
+        })
+        .catch(function () { /* backend offline: keep static options */ });
+    }
+    teamSel.addEventListener("change", loadForTeam);
+    if (teamSel.value) loadForTeam();
+  });
+};
+document.addEventListener("DOMContentLoaded", C9.wirePlayerSelects);

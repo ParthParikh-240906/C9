@@ -1,4 +1,4 @@
-/* Operator Tendency & Sniper Profiler — filters, run flow, demo rendering.
+/* Operator and Odin Profiler — filters, run flow, demo rendering.
    Real backend: POST /api/operator (Python). Demo results clearly badged until then. */
 (function () {
   "use strict";

@@ -27,7 +27,7 @@ and passed between pages (works reliably on `localhost`, flaky on `file://`).
    picker and validates the layout from relative paths. Typing a path manually remains
    available under “Advanced” as a fallback. The 3 tool cards stay locked until a folder
    is linked; the selection is stored locally and propagated to every tool page.
-2. **Choose a tool** — Utility Engine / Operator Profiler / Scouting Report.
+2. **Choose a tool** — Utility Engine / Operator and Odin Profiler / Scouting Report.
 3. **On each tool page** — select the required filters (required fields are validated
    with highlighting + focus), then press **Run**. The page calls the backend and
    renders results; until the backend runs it shows clearly-badged **demo** results.
@@ -37,7 +37,7 @@ and passed between pages (works reliably on `localhost`, flaky on `file://`).
 | Page | Tool | Demo results include |
 |---|---|---|
 | `utility/` | Utility Placement & Ability Analysis Engine | Insight sentence, evidence chips, hoverable heatmap, top-zone bars/table, anti-strat card |
-| `operator/` | Operator Tendency and Sniper Profiler | Buy-rate/holder stats, possession bars, 0–20s/20–40s/40s+ heatmaps, eco + after-loss panels |
+| `operator/` | Operator and Odin Profiler | Buy-rate/holder stats, possession bars, 0–20s/20–40s/40s+ heatmaps, eco + after-loss panels |
 | `scout/` | Automated Pro Tier Tactical Scouting Tool | Full report preview: map pool, comps/pools, utility + Operator headlines, economy, self-scout diff |
 
 Filters are pre-filled with real option values from the local data clone

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS casts (
     occurred_at TEXT, team_id TEXT, player_id TEXT, player_name TEXT,
     agent TEXT, ability TEXT, map TEXT, patch TEXT, event TEXT,
     scheduled_start TEXT, side TEXT, x REAL, y REAL, z REAL,
-    vx REAL, vy REAL, vz REAL
+    vx REAL, vy REAL, vz REAL, quality TEXT
 );
 CREATE TABLE IF NOT EXISTS rounds (
     game_id TEXT, series_id TEXT, round_no INTEGER, team_id TEXT, side TEXT,
@@ -45,12 +45,12 @@ class Store:
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-        if version < 3:  # schema/semantics changed (added z, vx, vy, vz) — re-extract lazily
+        if version < 4:  # schema/semantics changed (added quality) — re-extract lazily
             self.conn.executescript(
                 "DROP TABLE IF EXISTS casts; DROP TABLE IF EXISTS rounds;"
                 "DROP TABLE IF EXISTS maps; DROP TABLE IF EXISTS ingested;"
             )
-            self.conn.execute("PRAGMA user_version = 3")
+            self.conn.execute("PRAGMA user_version = 4")
         self.conn.executescript(SCHEMA)
         self.conn.commit()
 
@@ -71,8 +71,8 @@ class Store:
                     cur.executemany(
                         "INSERT INTO casts (series_id, game_id, round_no, t_sec, occurred_at,"
                         " team_id, player_id, player_name, agent, ability, map, patch, event,"
-                        " scheduled_start, side, x, y, z, vx, vy, vz)"
-                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        " scheduled_start, side, x, y, z, vx, vy, vz, quality)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         casts,
                     )
                 if rounds:
